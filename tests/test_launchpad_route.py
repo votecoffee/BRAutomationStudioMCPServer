@@ -408,6 +408,52 @@ class LaunchPadRouteTest(unittest.TestCase):
         self.assertEqual(first["modelProcess"]["recipeNodeId"], "rs")
         self.assertIn("Load → Transit → Inspect", markdown(response))
 
+    def test_fixed_recipe_readback_compares_native_station_names_and_binds_the_target(self):
+        self.prepare_station_processes()
+        self.data["decoded"]["workstations"][0]["name"] = "OriginalLoad"
+        mapping = self.root / "names.json"
+        mapping.write_text('{"OriginalLoad":"Load"}', encoding="utf-8")
+        selected = self.run_review("launchpad_station_review", nameMap=mapping.name)["result"]
+        target = selected["stationReview"]["recipeReadbackTarget"]
+        self.assertEqual(target["managerId"], "DemoTraffic")
+        self.assertEqual(target["sourceSnapshotSha256"], selected["snapshot"]["sha256"])
+        recipe = {"schemaVersion": 1, "source": "synthetic", "target": target,
+                  "recipeName": "Inspection", "productLabel": "InspectionPart", "inspectionStation": "Load",
+                  "stations": [
+                      {"station": "Load", "process": "User-defined", "transition": "Next", "nextStation": "Inspect"},
+                      {"station": "Inspect", "process": "Wait", "transition": "Next", "nextStation": "Load"},
+                  ]}
+        path = self.root / "recipe.json"
+        path.write_text(json.dumps(recipe), encoding="utf-8")
+        args = {"nameMap": mapping.name, "recipeReadback": path.name}
+        matched = self.run_review("launchpad_station_review", **args)
+        self.assertEqual(matched["status"], "complete", matched["result"]["diagnostics"])
+        review = matched["result"]["stationReview"]["recipeReadback"]
+        self.assertEqual(review["state"], "matched")
+        self.assertEqual(review["source"], "synthetic")
+        self.assertEqual(review["receipt"]["sha256"], sha256(path.read_bytes()).hexdigest())
+        self.assertEqual(review["stations"][0]["expectedNextStation"], "Inspect")
+        self.assertIn("Recorded fixed recipe", markdown(matched))
+
+        recipe["stations"][0].update(nextStation="Transit", process="Wait")
+        path.write_text(json.dumps(recipe), encoding="utf-8")
+        rejected = self.run_review("launchpad_station_review", **args)
+        self.assertEqual(rejected["status"], "issues")
+        self.assertEqual(rejected["result"]["routeReview"]["state"], "matched")
+        check = rejected["result"]["stationReview"]["recipeReadback"]["stations"][0]
+        self.assertEqual(check["mismatchedFields"], ["nextStation", "process"])
+
+        recipe["target"] = target | {"cpu": "Other"}
+        path.write_text(json.dumps(recipe), encoding="utf-8")
+        wrong_target = self.run_review("launchpad_station_review", **args)
+        self.assertEqual(wrong_target["result"]["diagnostics"][-1]["code"], "launchpad_recipe_target_mismatch")
+
+        recipe["target"] = target
+        recipe["stations"].append(recipe["stations"][0])
+        path.write_text(json.dumps(recipe), encoding="utf-8")
+        duplicate = self.run_review("launchpad_station_review", **args)
+        self.assertEqual(duplicate["result"]["diagnostics"][-1]["code"], "launchpad_recipe_readback_invalid")
+
     def test_station_review_warns_about_unverified_model_while_route_matches(self):
         nodes = self.prepare_station_processes()
         for invalid in (None, [{"type": "Wait", "dwell_time": True}], [{"type": "Vision", "dwell_time": 2}]):

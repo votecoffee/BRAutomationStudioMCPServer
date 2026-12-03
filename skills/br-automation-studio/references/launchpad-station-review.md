@@ -18,4 +18,25 @@ Use [LaunchPad recovery review](launchpad-recovery-review.md) to check the stati
 
 ## Verify the native recipe
 
-`stationReview.nativeRecipe` records `not_checked`. In target Automation Studio, record the linked recipe and product label, each station's Process, and the Transition and selected destination. The complete path from the report gives the expected intermediate waypoints for the station leg. A waypoint reports a mapping along the path. Its name does not by itself identify the destination station of the recipe transition. Then verify recipe activation, the release command, and a fresh arrival with the same shuttle identity in the matched simulator. [B&R mapp 6D recipe management](https://help.br-automation.com/#/en/4/motion/mapp_6d/konzept/traffic_manager/recipe_management.html)
+In the target Automation Studio project, record the manager's linked recipe and product label, the Process and Transition at each station, and the effective Next station. Use the imported station names from the station review. For a fixed inspection recipe, the inspection station uses a User-defined process and Next transition. The path report identifies intermediate waypoints and the destination station. [B&R mapp 6D recipe management](https://help.br-automation.com/#/en/4/motion/mapp_6d/konzept/traffic_manager/recipe_management.html)
+
+### Compare a recorded fixed recipe
+
+With br-studio 0.140.0 or later, first run `launchpad_station_review` and copy `stationReview.recipeReadbackTarget` into the `target` object below. Use the same saved or compiled review inputs when comparing the record. The target includes the project read-set SHA-256, the LaunchPad save and readback hashes, and the RUC SHA-256 when reviewing a build.
+
+```json
+{
+  "schemaVersion": 1,
+  "source": "operator",
+  "target": {},
+  "recipeName": "Inspection",
+  "productLabel": "InspectionPart",
+  "inspectionStation": "Load",
+  "stations": [
+    {"station": "Load", "process": "User-defined", "transition": "Next", "nextStation": "Inspect"},
+    {"station": "Inspect", "process": "Wait", "transition": "Next", "nextStation": "Load"}
+  ]
+}
+```
+
+Record the product label as text and use `source: synthetic` for modeled records. Save the record as JSON and supply its path as `recipeReadback`. Read `stationReview.recipeReadback` for the receipt SHA-256 and each station comparison. The check requires every reviewed station, the Next transitions, the expected destinations and the User-defined inspection process. The other recorded processes and the product label are retained for review. The evidence comes from the record. Use the matched simulator to verify recipe activation, the PLC release, and fresh arrival for the same shuttle.

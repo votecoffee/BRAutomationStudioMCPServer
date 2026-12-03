@@ -870,8 +870,7 @@ def markdown_route(route, text):
 
 
 def markdown_stations(station_review, text):
-    lines = ["", "## Station-to-station paths", "", f"- State {text(station_review['state'])}",
-             "- Native Automation Studio recipe process and transition were not checked."]
+    lines = ["", "## Station-to-station paths", "", f"- State {text(station_review['state'])}"]
     if not station_review["legs"]:
         return lines
     lines.extend(["", "| Traffic Manager path | Crosses return marker | Saved model steps (raw) | Fixed dwell |",
@@ -885,6 +884,18 @@ def markdown_stations(station_review, text):
         if model["state"] != "read":
             model_steps += " · unverified"
         lines.append(f"| {text(path)} | {wraps} | {model_steps} | {text(model['fixedDwellTime'])} |")
+    if recipe := station_review.get("recipeReadback"):
+        lines.extend(["", "### Recorded fixed recipe", "", f"- State {text(recipe['state'])}"])
+        if "recipeName" in recipe:
+            lines.append(f"- Recipe {text(recipe['recipeName'])} · Product label {text(recipe['productLabel'])}"
+                         f" · Source {text(recipe['source'])}")
+            lines.extend(["", "| Station | Process | Transition | Recorded next | Expected next | Differences |",
+                          "| --- | --- | --- | --- | --- | --- |"])
+            for row in recipe["stations"]:
+                observed = row["observed"] or {}
+                lines.append(f"| {text(row['station'])} | {text(observed.get('process'))}"
+                             f" | {text(observed.get('transition'))} | {text(observed.get('nextStation'))}"
+                             f" | {text(row['expectedNextStation'])} | {text(', '.join(row['mismatchedFields']) or None)} |")
     return lines
 
 

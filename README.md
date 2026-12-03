@@ -90,7 +90,7 @@ Use `layout_svg_review` to compare the generated segment grid, marker positions 
 
 Use `launchpad_export_review` to compare a locally decoded LaunchPad cycle with the XML export before import. Use `launchpad_route_review` to compare that cycle with the saved or compiled Traffic Manager. The native build can retain the reviewed route inputs and pin the saved segment grid and station and waypoint positions. [LaunchPad route workflow](skills/br-automation-studio/references/launchpad-route-review.md) · [Build with LaunchPad evidence](skills/br-automation-studio/references/native-build.md#bind-the-reviewed-launchpad-export-to-the-build)
 
-Use `launchpad_station_review` to verify each station-to-station path and read the source station's LaunchPad model waits before reviewing the native recipe. [Station path workflow](skills/br-automation-studio/references/launchpad-station-review.md)
+Use `launchpad_station_review` to verify each station-to-station path and read the source station's LaunchPad model waits. Supply `recipeReadback` to compare a recorded fixed recipe with the reviewed paths. [Station path workflow](skills/br-automation-studio/references/launchpad-station-review.md)
 
 Use `station_trace_review` to compare a saved inspection release and arrival trace with the compiled station path. [Inspection trace workflow](skills/br-automation-studio/references/station-trace-review.md)
 

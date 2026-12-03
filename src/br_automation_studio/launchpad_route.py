@@ -8,12 +8,12 @@ from .launchpad_geometry import measure_geometry
 from .launchpad_layout import compare_layout, linked_layout
 from .launchpad_motion import review_motion
 from .launchpad_recovery import review_recovery
-from .launchpad_stations import station_legs
+from .launchpad_stations import fixed_recipe_readback, station_legs
 from .ruc_review import review_ruc
 
 def launchpad_route_review(project, configuration, cpu, manager_id, lpj, readback, name_map=None, job_dir=None,
                            *, geometry=None, include_layout=False, include_stations=False, include_recovery=False,
-                           include_motion=False):
+                           include_motion=False, recipe_readback=None):
     geometry_manager = manager_id if geometry is not None else None
     recovery_manager = manager_id if include_recovery else None
     if job_dir is not None:
@@ -31,6 +31,8 @@ def launchpad_route_review(project, configuration, cpu, manager_id, lpj, readbac
         report["layoutReview"] = {"state": "not_checked"}
     if include_stations:
         report["stationReview"] = {"state": "not_checked", "nativeRecipe": "not_checked", "legs": []}
+        if recipe_readback is not None:
+            report["stationReview"]["recipeReadback"] = {"state": "not_checked"}
     if include_recovery:
         report["recoveryReview"] = {"state": "not_checked", "stations": []}
     if include_motion:
@@ -120,6 +122,18 @@ def launchpad_route_review(project, configuration, cpu, manager_id, lpj, readbac
         else:
             station_review["state"] = "read"
             report["evidence"] = "launchpad_station_compiled" if job_dir is not None else "launchpad_station_saved"
+        if legs:
+            target = {"managerId": manager_id, "configuration": report["selectedConfiguration"], "cpu": report["selectedCpu"],
+                      "sourceSnapshotSha256": report["snapshot"]["sha256"], "launchPadSourceSha256": proof["sourceSha256"],
+                      "launchPadReadbackSha256": proof["readbackSha256"]}
+            if job_dir is not None:
+                target["rucSha256"] = phase["archive"]["sha256"]
+            station_review["recipeReadbackTarget"] = target
+            if recipe_readback is not None:
+                check, issues = fixed_recipe_readback(recipe_readback, target, legs)
+                station_review["recipeReadback"] = check
+                for code, message in issues:
+                    issue(code, recipe_readback, message, scope="launchpad_recipe")
 
     if geometry is not None:
         try:

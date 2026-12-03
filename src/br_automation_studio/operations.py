@@ -322,7 +322,8 @@ def run_launchpad_route_review(arguments, request_directory, geometry=None, *, i
 
 
 def run_launchpad_station_review(arguments, request_directory):
-    return launchpad_route_review(*launchpad_inputs(arguments, request_directory), include_stations=True)
+    return launchpad_route_review(*launchpad_inputs(arguments, request_directory), include_stations=True,
+                                  recipe_readback=report_path(arguments, request_directory, "recipeReadback"))
 
 
 def expected_release_motion(arguments):
@@ -892,8 +893,12 @@ LAUNCHPAD_EXPORT_REVIEW = Operation(
 )
 LAUNCHPAD_STATION_REVIEW = Operation(
     name="launchpad_station_review",
-    summary="Read station-to-station paths and LaunchPad model waits for a matched saved or compiled Traffic Manager route.",
-    arguments=LAUNCHPAD_ROUTE_REVIEW.arguments,
+    summary="Read station paths and model waits, and optionally compare a recorded fixed recipe.",
+    arguments={
+        **LAUNCHPAD_ROUTE_REVIEW.arguments,
+        "recipeReadback": {"type": "string", "minLength": 1,
+                           "description": "Optional recorded native fixed recipe JSON for the selected target."},
+    },
     required=LAUNCHPAD_ROUTE_REVIEW.required,
     handler=run_launchpad_station_review,
 )
