@@ -213,12 +213,19 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                                                                   "inspectionStation", "receipt")}
             for option, key in (("verifyRecipeAtRelease", "releaseRecipeReview"),
                                 ("verifyRecipeAtNextHold", "nextHoldRecipeReview"),
+                                ("verifyRecipeThroughTransfer", "transferRecipeReview"),
                                 ("verifyRecipeThroughHold", "holdRecipeReview")):
                 if cycle_args.get(option):
                     witness = cycle["cycleTraceReview"][key]
                     if witness["state"] != "matched" or witness["recipeReadbackSha256"] != expected["sha256"]:
                         raise ValueError("The replayed recipe observation must match the archived recipe readback")
                     result[key] = witness
+            if transfer := result.get("transferRecipeReview"):
+                timing = cycle["cycleTraceReview"]["scanTiming"]["intervals"]["releaseToNextHold"]
+                if (transfer["firstScan"], transfer["lastScan"], transfer["checkedScans"]) != (
+                    timing["startScan"], hold["window"]["firstScan"], timing["elapsedScans"] + 1,
+                ):
+                    raise ValueError("The recipe transfer replay must cover Release through the first held-status scan")
             if held_recipe := result.get("holdRecipeReview"):
                 window = hold["window"]
                 if (held_recipe["firstScan"], held_recipe["lastScan"], held_recipe["checkedScans"]) != (

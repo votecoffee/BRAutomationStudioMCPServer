@@ -82,6 +82,12 @@ Capture the named recipe's active state and the selected shuttle's label from th
 
 With br-studio 0.143.0 or later, set `verifyRecipeAtNextHold` with `recipeReadback`. Put the same `recipeObservation` fields on `nextHold`, using the scan that first holds the returning shuttle for its new request. The review correlates that sample with the verified hold scan, shuttle and recipe record, and reports the new request ID in `cycleTraceReview.nextHoldRecipeReview`. The Release and next-hold checks can run together. [CSV recipe columns](cycle-scan-capture.md#record-the-recipe-at-the-next-hold)
 
+### Check recipe continuity from Release to the next hold
+
+With br-studio 0.145.0 or later, set `verifyRecipeThroughTransfer` with `recipeReadback`. Record a fresh `recipeObservation` in every inspection and return row between Release and the next hold, including both endpoints and the `nextHold` row itself. Match the same active recipe, product label and shuttle throughout. If two records cover one scan, each observation must match and the scan counts once. The first missing or mismatched observation appears under `cycleTraceReview.transferRecipeReview`. [CSV transfer recipe mapping](cycle-scan-capture.md#keep-recording-the-recipe-through-both-travel-legs)
+
+The portable archive matches the recipe record hash and checks the transfer window against the Release scan and the first scan in the held-status replay. Use `verifyRecipeThroughHold` as well to continue from that scan through the extended hold.
+
 ### Check recipe continuity through the extended hold
 
 With br-studio 0.144.0 or later, set `verifyRecipeThroughHold` with `recipeReadback`. Include a fresh `recipeObservation` on `nextHold` and every subsequent held scan in `holdContinuation`. The review checks the recipe, product label and same shuttle through the declared end of the held request. Read `cycleTraceReview.holdRecipeReview` for the checked count or the first failing scan. [CSV held recipe continuity](cycle-scan-capture.md#keep-recording-the-recipe-during-hold)

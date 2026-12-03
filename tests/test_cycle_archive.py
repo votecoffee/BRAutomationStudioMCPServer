@@ -100,7 +100,7 @@ class CycleArchiveTest(unittest.TestCase):
             request = read_json(cycle, 4096)
             request["arguments"].update(recipeReadback=path.relative_to(root).as_posix(),
                                         verifyRecipeAtRelease=True, verifyRecipeAtNextHold=True,
-                                        verifyRecipeThroughHold=True)
+                                        verifyRecipeThroughTransfer=True, verifyRecipeThroughHold=True)
             write_json(cycle, request)
             recipe = {"state": "matched", "source": "synthetic", "recipeName": "FixedLoop",
                       "inspectionStation": "Load", "productLabel": "Test",
@@ -108,11 +108,14 @@ class CycleArchiveTest(unittest.TestCase):
             replay.return_value["result"]["stationReview"] = {"recipeReadback": recipe}
             witness = {"state": "matched", "releaseScan": 12, "recipeReadbackSha256": digest}
             hold = {"state": "matched", "nextHoldScan": 18, "requestId": 13, "recipeReadbackSha256": digest}
+            transfer = {"state": "matched", "firstScan": 12, "lastScan": 18, "checkedScans": 7,
+                        "recipeReadbackSha256": digest}
             held_recipe = {"state": "matched", "firstScan": 18, "lastScan": 20, "checkedScans": 3,
                            "recipeReadbackSha256": digest}
             replay.return_value["result"]["cycleTraceReview"] = {
                 "state": "matched", "releaseRecipeReview": witness, "nextHoldRecipeReview": hold,
-                "holdRecipeReview": held_recipe,
+                "holdRecipeReview": held_recipe, "transferRecipeReview": transfer,
+                "scanTiming": {"intervals": {"releaseToNextHold": {"startScan": 12, "endScan": 18, "elapsedScans": 6}}},
             }
             replay.return_value["result"]["heldStatusScanReview"] = {
                 "state": "matched", "window": {"firstScan": 18, "lastScan": 20, "rows": 3},
@@ -124,8 +127,15 @@ class CycleArchiveTest(unittest.TestCase):
             self.assertEqual(report["releaseRecipeReview"], witness)
             self.assertEqual(report["nextHoldRecipeReview"], hold)
             self.assertEqual(report["holdRecipeReview"], held_recipe)
+            self.assertEqual(report["transferRecipeReview"], transfer)
             self.assertEqual(replay.call_args_list[0].args[0]["arguments"]["recipeReadback"], "evidence/recipe-readback.json")
             self.assertNotIn("recipeReadback", replay.call_args_list[1].args[0]["arguments"])
+
+            transfer["checkedScans"] = 6
+            failed = cycle_archive_review(cycle, replay)
+            self.assertEqual(failed["cycleArchiveReview"]["state"], "issues")
+            self.assertIn("must cover Release through the first held-status scan", failed["diagnostics"][-1]["message"])
+            transfer["checkedScans"] = 7
 
             recipe["receipt"]["sha256"] = "0" * 64
             failed = cycle_archive_review(cycle, replay)

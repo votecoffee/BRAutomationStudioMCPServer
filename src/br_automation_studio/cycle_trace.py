@@ -2,7 +2,7 @@
 
 from csv import Error as CsvError
 from functools import partial
-from itertools import chain
+from itertools import chain, groupby
 from pathlib import Path
 from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISREG
 
@@ -325,27 +325,48 @@ def check_next_hold_recipe(sample, recipe, cycle):
                              "next hold", "cycle_recipe_next_hold_sample")
 
 
-def check_hold_recipe(trace, recipe, cycle):
-    hold = cycle["nextHold"]
-    result = cycle["holdRecipeReview"] = {
-        "state": "incomplete", "firstScan": hold["scan"], "lastScan": None, "checkedScans": 0,
+def recipe_window(hold, recipe, first_scan):
+    return {
+        "state": "incomplete", "firstScan": first_scan, "lastScan": None, "checkedScans": 0,
         "requestId": hold["requestId"], "shuttleId": hold["shuttleId"], "name": recipe["recipeName"],
         "productLabel": recipe["productLabel"], "recipeReadbackSha256": recipe["receipt"]["sha256"],
     }
+
+
+def check_recipe_window(rows, recipe, result, milestone, code):
+    for scan, observations in groupby(rows, key=lambda row: row["scan"]):
+        for row in observations:
+            witness = {}
+            try:
+                check_recipe_observation(row.get("recipeObservation"), recipe, scan, result["shuttleId"],
+                                         witness, milestone, code)
+            except TraceIssue:
+                result.update(state=witness["state"], failedScan=scan, failedObservation=witness)
+                raise
+        result.update(lastScan=scan, checkedScans=result["checkedScans"] + 1)
+    result["state"] = "matched"
+
+
+def check_transfer_recipe(trace, recipe, cycle):
+    release, = cycle["outbound"]["releaseScans"]
+    hold = cycle["nextHold"]
+    result = cycle["transferRecipeReview"] = recipe_window(hold, recipe, release)
+    result["throughScan"] = hold["scan"]
+    # The verified legs may both cover the same scan; require both observations to match.
+    rows = sorted((row for row in cycle_observations_through_hold(trace) if row["scan"] >= release),
+                  key=lambda row: row["scan"])
+    check_recipe_window(rows, recipe, result, "transfer", "cycle_recipe_transfer_sample")
+
+
+def check_hold_recipe(trace, recipe, cycle):
+    hold = cycle["nextHold"]
+    result = cycle["holdRecipeReview"] = recipe_window(hold, recipe, hold["scan"])
     if "holdContinuation" not in cycle:
         raise TraceIssue("cycle_recipe_hold_window_missing", "Capture an extended hold for the recipe continuity check",
                          "warning")
     result["throughScan"] = cycle["holdContinuation"]["throughScan"]
-    for row in chain((trace["nextHold"],), trace["holdContinuation"]["scans"]):
-        witness = {}
-        try:
-            check_recipe_observation(row.get("recipeObservation"), recipe, row["scan"], hold["shuttleId"],
-                                     witness, "held", "cycle_recipe_held_sample")
-        except TraceIssue:
-            result.update(state=witness["state"], failedScan=row["scan"], failedObservation=witness)
-            raise
-        result.update(lastScan=row["scan"], checkedScans=result["checkedScans"] + 1)
-    result["state"] = "matched"
+    rows = chain((trace["nextHold"],), trace["holdContinuation"]["scans"])
+    check_recipe_window(rows, recipe, result, "held", "cycle_recipe_held_sample")
 
 
 def check_return_positions(report, trace, tolerance_um, cycle, *, max_position_sample_age_us=None):
@@ -407,7 +428,7 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                        max_release_to_next_hold_us=None, hmi_environment_report_path=None,
                        require_traffic_mapping_lines=False, require_hmi_session_receipt=False, recipe_readback=None,
                        verify_recipe_at_release=False, verify_recipe_at_next_hold=False,
-                       verify_recipe_through_hold=False):
+                       verify_recipe_through_hold=False, verify_recipe_through_transfer=False):
     report = launchpad_route_review(project, configuration, cpu, manager_id, lpj, readback, name_map, job_directory,
                                     include_stations=True, recipe_readback=recipe_readback)
     result = report["cycleTraceReview"] = {"state": "not_checked", "sourceStation": source_station}
@@ -482,6 +503,7 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                 verify_release_total=release_total_event is not None,
                 verify_scan_clock=verify_scan_clock, verify_recipe_at_release=verify_recipe_at_release,
                 verify_recipe_at_next_hold=verify_recipe_at_next_hold, verify_recipe_through_hold=verify_recipe_through_hold,
+                verify_recipe_through_transfer=verify_recipe_through_transfer,
             )
             evidence_path = trace_path
         elif isinstance(trace, dict) and "scanCapture" in trace:
@@ -497,6 +519,10 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
             result["phase"] = "next_hold_recipe"
             evidence_path = scan_csv_path or trace_path
             check_next_hold_recipe(trace["nextHold"], report["stationReview"]["recipeReadback"], result)
+        if verify_recipe_through_transfer:
+            result["phase"] = "transfer_recipe"
+            evidence_path = scan_csv_path or trace_path
+            check_transfer_recipe(trace, report["stationReview"]["recipeReadback"], result)
         if verify_recipe_through_hold:
             result["phase"] = "held_recipe"
             evidence_path = scan_csv_path or trace_path

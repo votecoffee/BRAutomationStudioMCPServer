@@ -88,6 +88,10 @@ For `verifyRecipeAtRelease`, map the PLC observation to `inspection.recipeObserv
 
 For `verifyRecipeAtNextHold`, record the same five fields with the `hold.recipeObservation.` prefix on the first next-hold row. If one PLC sample stream serves both phases, map the inspection and hold roles for each field to the same physical column. Br-studio reads the hold observation at `scanCapture.nextHoldScan`. [Next-hold recipe check](cycle-trace-review.md#match-the-recipe-at-the-next-inspection-hold)
 
+### Keep recording the recipe through both travel legs
+
+For `verifyRecipeThroughTransfer`, populate the five `inspection.recipeObservation.` fields from Release through the last inspection row. Use the same fields with the `return.recipeObservation.` prefix on every return row up to the first next hold, and `hold.recipeObservation.` on the next-hold row. Map the three roles for each field to one physical column if the PLC records one observation per scan. Leave cells before Release blank when no observation was taken. [Recipe transfer review](cycle-trace-review.md#check-recipe-continuity-from-release-to-the-next-hold)
+
 ### Keep recording the recipe during hold
 
 For `verifyRecipeThroughHold`, populate the same five `hold.recipeObservation.` columns on every held scan from `nextHoldScan` through `holdThroughScan`. Record each observation's actual sample scan. A blank cell leaves the requested recipe review incomplete. A stale sample or a changed recipe, label or shuttle fails the review. [Extended hold recipe review](cycle-trace-review.md#check-recipe-continuity-through-the-extended-hold)

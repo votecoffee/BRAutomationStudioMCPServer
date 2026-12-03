@@ -7,10 +7,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from br_automation_studio.cycle_capture import FIELDS, HOLD_HMI, HOLD_RECIPE_COLUMNS, RECIPE_COLUMNS, materialize_cycle
+from br_automation_studio.cycle_capture import (
+    FIELDS, HOLD_HMI, HOLD_RECIPE_COLUMNS, RECIPE_COLUMNS, RETURN_RECIPE_COLUMNS, materialize_cycle,
+)
 from br_automation_studio.cycle_trace import (
     bind_cycle_build, check_adjacent_scan, check_cycle, check_hold_recipe, check_next_hold_recipe, check_position_time_handoff,
-    check_release_recipe, check_release_total, check_return_positions,
+    check_release_recipe, check_release_total, check_return_positions, check_transfer_recipe,
 )
 from br_automation_studio.station_trace import ARRIVAL, FLAGS, MONITOR_CHECKPOINTS, POSITION_TIME, SCAN_TIME, TraceIssue
 
@@ -428,6 +430,53 @@ class CycleTraceTest(unittest.TestCase):
             check_release_recipe(trace["inspectionLeg"], recipe, cycle)
         self.assertEqual(failure.exception.code, "cycle_recipe_release_sample_missing")
         self.assertEqual(cycle["releaseRecipeReview"]["state"], "incomplete")
+
+    def test_recipe_transfer_checks_both_legs_and_counts_shared_scans_once(self):
+        capture, columns, rows = self.scan_csv()
+        recipe = {"recipeName": "Inspection", "productLabel": "0007", "receipt": {"sha256": "e" * 64}}
+        expected = {"sampleScan": 12, "shuttleId": 3, "active": True, "name": recipe["recipeName"],
+                    "productLabel": recipe["productLabel"]}
+        headers = {role: f"Recipe {field}" for role, field in zip(RECIPE_COLUMNS, expected)}
+        mapping = headers | dict(zip(RETURN_RECIPE_COLUMNS, headers.values())) | dict(zip(HOLD_RECIPE_COLUMNS, headers.values()))
+        capture["scanCapture"]["columns"] = mapping
+        buffer = StringIO(newline="")
+        writer = csv.DictWriter(buffer, fieldnames=[*columns, *headers.values()])
+        writer.writeheader()
+        for row in rows:
+            sample = dict(zip(headers.values(), (expected | {"sampleScan": row["scan"]}).values()))
+            writer.writerow(row | sample)
+        contents = buffer.getvalue().encode("utf-8")
+        capture["scanCapture"]["sha256"] = sha256(contents).hexdigest()
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "transfer.csv"
+            path.write_bytes(contents)
+            summary = {}
+            trace = materialize_cycle(capture, path, summary, verify_recipe_through_transfer=True)
+        self.assertEqual(summary["recipeObservationColumns"], mapping)
+        view = self.run_cycle(trace)
+        check_transfer_recipe(trace, recipe, view)
+        review = view["transferRecipeReview"]
+        self.assertEqual((review["state"], review["firstScan"], review["lastScan"], review["checkedScans"]),
+                         ("matched", 12, 18, 7))
+        self.assertEqual((review["requestId"], review["shuttleId"]), (13, 3))
+
+        overlap = trace["returnLeg"]["scans"][0]
+        self.assertEqual(overlap["scan"], trace["inspectionLeg"]["scans"][-1]["scan"])
+        overlap["recipeObservation"]["productLabel"] = "7"
+        with self.assertRaises(TraceIssue) as mismatch:
+            check_transfer_recipe(trace, recipe, view)
+        self.assertEqual(mismatch.exception.code, "cycle_recipe_transfer_sample_mismatch")
+        review = view["transferRecipeReview"]
+        self.assertEqual((review["checkedScans"], review["lastScan"], review["failedScan"]), (3, 14, 15))
+        self.assertEqual(review["failedObservation"]["mismatchedFields"], ["productLabel"])
+
+        overlap["recipeObservation"]["productLabel"] = "0007"
+        del trace["returnLeg"]["scans"][1]["recipeObservation"]
+        with self.assertRaises(TraceIssue) as missing:
+            check_transfer_recipe(trace, recipe, view)
+        self.assertEqual(missing.exception.code, "cycle_recipe_transfer_sample_missing")
+        review = view["transferRecipeReview"]
+        self.assertEqual((review["state"], review["checkedScans"], review["failedScan"]), ("incomplete", 4, 16))
 
     def test_recipe_continuity_checks_each_scan_of_the_extended_hold(self):
         trace = deepcopy(self.trace)

@@ -19,6 +19,7 @@ HOLD_HMI = ("hold.phase", HOLD_RELEASE_TOTAL, "hold.heartbeat")
 INSPECTION_MOTION = tuple(f"inspection.{field}" for field in RELEASE_MOTION_FIELDS)
 RECIPE_FIELDS = ("sampleScan", "shuttleId", "active", "name", "productLabel")
 RECIPE_COLUMNS = tuple(f"inspection.recipeObservation.{field}" for field in RECIPE_FIELDS)
+RETURN_RECIPE_COLUMNS = tuple(f"return.recipeObservation.{field}" for field in RECIPE_FIELDS)
 HOLD_RECIPE_COLUMNS = tuple(f"hold.recipeObservation.{field}" for field in RECIPE_FIELDS)
 POSITION_COLUMNS = tuple(f"{phase}.{field}" for phase in ("inspection", "return", "hold")
                          for field in (*POSITION_FIELDS, POSITION_TIME))
@@ -234,7 +235,7 @@ def scan_hold_range(capture):
 
 def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_release_total=False,
                       verify_scan_clock=False, verify_recipe_at_release=False, verify_recipe_at_next_hold=False,
-                      verify_recipe_through_hold=False):
+                      verify_recipe_through_hold=False, verify_recipe_through_transfer=False):
     capture = trace.get("scanCapture") if isinstance(trace, dict) else None
     if not isinstance(capture, dict):
         raise ValueError("A CSV input needs a scanCapture object in the cycle trace")
@@ -299,15 +300,21 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
     if read_scan_time:
         required.add(SCAN_TIME)
     known_optional = {SCAN_TIME, *HOLD_HMI, *INSPECTION_MOTION, *POSITION_COLUMNS, *RECIPE_COLUMNS,
-                      *HOLD_RECIPE_COLUMNS}
+                      *RETURN_RECIPE_COLUMNS, *HOLD_RECIPE_COLUMNS}
     if set(columns) - (required | known_optional):
         raise ValueError("scanCapture.columns refers to an unknown scan field")
     motion_columns = {role: columns.get(role, role) for role in INSPECTION_MOTION if role in columns or role in header}
     position_columns = {role: columns.get(role, role) for role in POSITION_COLUMNS if role in columns or role in header}
-    recipe_roles = (*(RECIPE_COLUMNS if verify_recipe_at_release else ()),
-                    *(HOLD_RECIPE_COLUMNS if verify_recipe_at_next_hold or verify_recipe_through_hold else ()))
+    recipe_roles = []
+    if verify_recipe_at_release or verify_recipe_through_transfer:
+        recipe_roles.extend(RECIPE_COLUMNS)
+    if verify_recipe_through_transfer:
+        recipe_roles.extend(RETURN_RECIPE_COLUMNS)
+    if verify_recipe_at_next_hold or verify_recipe_through_hold or verify_recipe_through_transfer:
+        recipe_roles.extend(HOLD_RECIPE_COLUMNS)
     recipe_columns = {role: columns.get(role, role) for role in recipe_roles if role in columns or role in header}
     release_recipe_roles = [role for role in recipe_columns if role.startswith("inspection.")]
+    return_recipe_roles = [role for role in recipe_columns if role.startswith("return.")]
     hold_recipe_roles = [role for role in recipe_columns if role.startswith("hold.")]
     required.update(motion_columns)
     fields = {columns.get(role, role) for role in required}
@@ -347,6 +354,7 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
     if not hold_through_last:
         boundaries.add(hold_end)
     previous, records = -1, 0
+    release_seen = False
     for record, cells in enumerate(reader, 1):
         if len(cells) != len(header):
             raise ValueError(f"Scan sample {record} does not match the header width")
@@ -366,7 +374,8 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
             if verify_release_total:
                 outbound["releaseTotal"] = row.number(HOLD_RELEASE_TOTAL)
             outbound.update({role.partition(".")[2]: row.get(role) for role in motion_columns})
-            if release_recipe_roles:
+            release_seen |= outbound["release"]
+            if release_recipe_roles and (verify_recipe_at_release or release_seen):
                 outbound["recipeObservation"] = row.recipe_observation(release_recipe_roles)
             outbound.update(row.position("inspection", position_columns))
             if checkpoints:
@@ -379,6 +388,8 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
             inbound.update(time_sample)
             if verify_release_total and scan <= hold_scan:
                 inbound["releaseTotal"] = row.number(HOLD_RELEASE_TOTAL)
+            if return_recipe_roles and release_seen and scan <= hold_scan:
+                inbound["recipeObservation"] = row.recipe_observation(return_recipe_roles)
             inbound.update(row.position("return", position_columns))
             if checkpoints:
                 inbound.update({field: row.number(f"return.{field}") for field in MONITOR_CHECKPOINTS})

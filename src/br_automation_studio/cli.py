@@ -1123,13 +1123,14 @@ def markdown_recipe_observations(report, text):
             lines.append(f"- Recipe at {label} {text(recipe['state'])} · PLC scan {text(recipe[scan_key])}{request}"
                          f" · Observed recipe {text(observed.get('name'))} · Product label {text(observed.get('productLabel'))}"
                          f" · Active {text(observed.get('active'))} · Shuttle {text(observed.get('shuttleId'))}")
-    if hold := report.get("holdRecipeReview"):
-        lines.append(f"- Recipe through hold {text(hold['state'])} · Request {text(hold['requestId'])}"
-                     f" · Recipe {text(hold['name'])} · Product label {text(hold['productLabel'])}"
-                     f" · Observations {text(hold['checkedScans'])} · First scan {text(hold['firstScan'])}"
-                     f" · Last matched scan {text(hold['lastScan'])}")
-        if "failedScan" in hold:
-            lines.append(f"  - Failed recipe observation at scan {text(hold['failedScan'])}")
+    for key, label in (("transferRecipeReview", "transfer"), ("holdRecipeReview", "hold")):
+        if window := report.get(key):
+            lines.append(f"- Recipe through {label} {text(window['state'])} · Request {text(window['requestId'])}"
+                         f" · Recipe {text(window['name'])} · Product label {text(window['productLabel'])}"
+                         f" · Observations {text(window['checkedScans'])} · First scan {text(window['firstScan'])}"
+                         f" · Last matched scan {text(window['lastScan'])}")
+            if "failedScan" in window:
+                lines.append(f"  - Failed recipe observation at scan {text(window['failedScan'])}")
     return lines
 
 
