@@ -43,6 +43,8 @@ def markdown(response):
         return "\n".join(lines)
     if "rucReview" in report:
         return markdown_ruc(response, text)
+    if "simulationManifestReview" in report:
+        return markdown_simulation_manifests(response, text)
     if "simulationEnvironment" in report:
         return markdown_simulation_environment(response, text)
     if "widgetPackageReview" in report:
@@ -473,6 +475,30 @@ def markdown_mptraffic_definition(definition, text):
     return lines
 
 
+def markdown_simulation_manifests(response, text):
+    report = response["result"]
+    result = report["simulationManifestReview"]
+    lines = ["# Staged AS4 simulation manifests", "", f"- State **{text(result['state'])}**",
+             f"- mapp 6D family {text(result['targetMapp6D'])}",
+             f"- Proposed AS {text(result['studioVersion'])} · AR {text(result['runtimeVersion'])}", "",
+             "## Package manifest identities", ""]
+    for name, package in result["packages"].items():
+        lines.append(f"- {text(name)} selector {text(package['selector'])} · build {text(package['internalVersion'])}"
+                     f" · TP.cfg SHA-256 {package['manifestSha256']}")
+    if result["constraints"]:
+        lines.extend(["", "## Dependency and lockout checks", ""])
+        lines.extend(markdown_package_rules(result["constraints"], text))
+    lines.extend(markdown_diagnostics(report["diagnostics"], text))
+    return "\n".join(lines)
+
+
+def markdown_package_rules(rules, text):
+    for rule in rules:
+        lower, upper = rule.get("FromVersion") or "any", rule.get("ToVersion") or "any"
+        yield (f"- {text(rule['package'])} {text(rule['id'])} · {text(rule.get('VersionType'))}"
+               f" {text(lower)} to {text(upper)} · selected {text(rule['selectedVersion'])} · {text(rule['state'])}")
+
+
 def markdown_simulation_environment(response, text):
     report = response["result"]
     result = report["simulationEnvironment"]
@@ -494,11 +520,7 @@ def markdown_simulation_environment(response, text):
         for name, package in selection["packages"].items():
             lines.append(f"- {text(name)} {text(package['selector'])} · build {text(package['internalVersion'])}"
                          f" · catalog candidate verified {text(package['verified'])}")
-        for rule in selection["constraints"]:
-            lower, upper = rule.get("FromVersion") or "any", rule.get("ToVersion") or "any"
-            lines.append(f"- {text(rule['package'])} {text(rule['id'])} · {text(rule.get('VersionType'))}"
-                         f" {text(lower)} to {text(upper)} · selected {text(rule['selectedVersion'])}"
-                         f" · {text(rule['state'])}")
+        lines.extend(markdown_package_rules(selection["constraints"], text))
     lines.extend(markdown_diagnostics(report["diagnostics"], text))
     return "\n".join(lines)
 

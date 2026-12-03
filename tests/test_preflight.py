@@ -92,6 +92,42 @@ class BuildPreflightTests(unittest.TestCase):
         return execute({"schemaVersion": 1, "workspace": "preflight",
                         "operation": "build_preflight", "arguments": arguments}, self.root)
 
+    def test_staged_manifest_review_checks_proposed_runtime_and_exports_library_bounds(self):
+        traffic = group("MpTraffic", Type="Library", FromVersion="2.07.0", ToVersion="2.07.9")
+        motion = group("DependencyMotion", VersionType="mappMotion", FromVersion="5.29.1")
+        runtime = group("DependencyRuntime", VersionType="AutomationRuntime", FromVersion="J4.93")
+        deferred = group("LockoutSafety", VersionType="mappSafety", ToVersion="5.00.0")
+        self.manifest("mapp6D", "2.7.0", "2.7.0.1",
+                      motion + runtime + deferred + '<Group ID="SubVersions">' + traffic + '</Group>', "4.12")
+        self.manifest("mappMotion", "5.29.1", "5.29.1.2", "", "4.12")
+        paths = {name: self.studio / PACKAGES / name / version / "ApplicationSettings/TP.cfg"
+                 for name, version in (("mapp6D", "2.7.0"), ("mappMotion", "5.29.1"), ("mappView", "5.24.5"))}
+        request = {"schemaVersion": 1, "workspace": "preflight", "operation": "simulation_manifest_review",
+                   "arguments": {"targetMapp6D": "2.7", "studioVersion": "4.12.10.39", "runtimeVersion": "J4.93",
+                                 **{f"{key}Manifest": str(path) for key, path in paths.items()}}}
+
+        response = execute(request, self.root)
+        self.assertEqual(response["status"], "complete", response["result"]["diagnostics"])
+        review = response["result"]["simulationManifestReview"]
+        target = review["packages"]["mapp6D"]
+        self.assertEqual(target["manifestSha256"], sha256(paths["mapp6D"].read_bytes()).hexdigest())
+        self.assertEqual(target["libraryRanges"]["MpTraffic"]["ToVersion"], "2.07.9")
+        rules = {row["id"]: row for row in review["constraints"]}
+        self.assertEqual(rules["DependencyRuntime"]["selectedVersion"], "J4.93")
+        self.assertEqual(rules["DependencyRuntime"]["state"], "matched")
+        self.assertEqual(rules["LockoutSafety"]["state"], "deferred")
+        self.assertIn("DependencyRuntime", markdown(response))
+
+        request["arguments"]["runtimeVersion"] = "J4.92"
+        response = execute(request, self.root)
+        self.assertEqual(response["status"], "issues")
+        self.assertEqual(response["result"]["diagnostics"][0]["code"], "version_out_of_range")
+
+        request["arguments"].update(runtimeVersion="J4.93", targetMapp6D="2.4")
+        response = execute(request, self.root)
+        self.assertEqual(response["status"], "issues")
+        self.assertEqual(response["result"]["diagnostics"][0]["code"], "simulation_manifest_version_mismatch")
+
     def test_matches_exact_installed_selection_and_registered_core_library(self):
         self.local_core("5.29.1")
         original = (self.project / "Loop.apj").read_bytes()

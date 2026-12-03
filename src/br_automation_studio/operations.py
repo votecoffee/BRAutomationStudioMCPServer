@@ -29,7 +29,7 @@ from .preflight import CATALOG_VERSION, build_preflight, numeric_version
 from .ruc_review import DIGEST, review_ruc
 from .runtime_capture import RuntimeScanCapture
 from .simulation_preflight import (COMPANION_MEDIA_27, PAIRS, SIMULATION_PACKAGES, simulation_environment,
-                                   simulation_preflight)
+                                   simulation_manifest_review, simulation_preflight)
 from .start_page import StartPageWidget, review_saved_assembly_widget
 from .station_trace import station_trace_review, trace_decimal
 from .widget_packages import widget_package_review
@@ -136,6 +136,14 @@ def run_motion_interface_review(arguments, request_directory):
 
 def simulation_companion_media(arguments, request_directory):
     return {role: request_directory / arguments[role] for role in COMPANION_MEDIA_27 if role in arguments}
+
+
+def run_simulation_manifest_review(arguments, request_directory):
+    family = arguments["targetMapp6D"]
+    if family not in PAIRS:
+        raise InvalidRequest("targetMapp6D must be a supported AS4 family (2.4 or 2.7)")
+    manifests = {name: request_directory / arguments[f"{name}Manifest"] for name in SIMULATION_PACKAGES}
+    return simulation_manifest_review(manifests, family, arguments["studioVersion"], arguments["runtimeVersion"])
 
 
 def run_simulation_environment(arguments, request_directory):
@@ -668,6 +676,19 @@ SIMULATION_ARGUMENTS = {
               "description": f"Optional {reference['release']} ZIP to compare by SHA-256."}
        for role, reference in COMPANION_MEDIA_27.items()},
 }
+SIMULATION_MANIFEST_REVIEW = Operation(
+    name="simulation_manifest_review",
+    summary="Compare three staged AS4 package manifests with proposed Studio and Runtime versions.",
+    arguments={
+        "targetMapp6D": SIMULATION_ARGUMENTS["targetMapp6D"],
+        "studioVersion": {"type": "string", "minLength": 1, "description": "Proposed AS4 build, e.g. 4.12.10.39."},
+        "runtimeVersion": {"type": "string", "minLength": 1, "description": "Proposed Runtime build, e.g. J4.93."},
+        **{f"{name}Manifest": {"type": "string", "minLength": 1, "description": f"Path to the {name} TP.cfg."}
+           for name in SIMULATION_PACKAGES},
+    },
+    required=("targetMapp6D", "studioVersion", "runtimeVersion", *(f"{name}Manifest" for name in SIMULATION_PACKAGES)),
+    handler=run_simulation_manifest_review,
+)
 SIMULATION_ENVIRONMENT = Operation(
     name="simulation_environment",
     summary="Check installed AS4 packages, a proposed package selection, and simulator media and registration.",
@@ -1157,7 +1178,8 @@ CYCLE_ARCHIVE_CREATE = Operation(
         directory / arguments["cycleRequest"], directory / arguments["archiveDirectory"], execute),
 )
 OPERATIONS = {item.name: item for item in (
-    PROJECT_INSPECT, WIDGET_PACKAGE_REVIEW, BUILD_PREFLIGHT, MOTION_INTERFACE_REVIEW, SIMULATION_ENVIRONMENT, SIMULATION_PREFLIGHT, BUILD_PLAN, BUILD_EXECUTE, RUC_REVIEW,
+    PROJECT_INSPECT, WIDGET_PACKAGE_REVIEW, BUILD_PREFLIGHT, MOTION_INTERFACE_REVIEW, SIMULATION_MANIFEST_REVIEW,
+    SIMULATION_ENVIRONMENT, SIMULATION_PREFLIGHT, BUILD_PLAN, BUILD_EXECUTE, RUC_REVIEW,
     ASSEMBLY_IO_REVIEW, SAVED_BINDING_REVIEW, SAVED_ASSEMBLY_WIDGET_REVIEW, LAYOUT_DEVICE_REVIEW, LAYOUT_SVG_REVIEW,
     LAUNCHPAD_ROUTE_REVIEW, LAUNCHPAD_EXPORT_REVIEW, LAUNCHPAD_STATION_REVIEW, STATION_TRACE_REVIEW, CYCLE_TRACE_REVIEW,
     CYCLE_ARCHIVE_REVIEW, CYCLE_ARCHIVE_CREATE,

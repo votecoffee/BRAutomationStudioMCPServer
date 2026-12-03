@@ -39,4 +39,26 @@ Compare `InternalName`, `Version` and `InternalVersion` with the intended techno
 
 Read the manifest dependencies and lockouts against the proposed Studio, Runtime and other package selectors. For a Core Motion library, read its `SubVersions` bounds and the matching `Library/.../binary.lby` descriptor to identify the actual selectable library version. For a hardware upgrade, list the `.hwx` member under `AS\Hardware\Modules`, then record the exact module ID and revision. The AS4 and AS6 hardware downloads can share a module revision number, as on the controller page below. [B&R controller downloads](https://www.br-automation.com/en-us/products/mechatronic-systems/acopos-6d/controller/8flm11000000i-2/)
 
-Keep the installer and metadata hashes with the acquisition record. After installation, run `simulation_environment` against the actual AS4 root and compare the exact proposed selectors. Use `simulation_preflight` once the project, selected CPU and native export are available. [Installed package checks](simulation-preflight.md#check-a-proposed-package-selection)
+## Compare the three manifests before installation
+
+With br-studio 0.134.0 or later, select the three extracted manifests or the exact installed manifest for a companion already on the workstation. Save a request beside the files. Relative paths resolve from the request directory.
+
+```json
+{
+  "schemaVersion": 1,
+  "workspace": "planar-simulation",
+  "operation": "simulation_manifest_review",
+  "arguments": {
+    "targetMapp6D": "2.7",
+    "studioVersion": "4.12.10.39",
+    "runtimeVersion": "J4.93",
+    "mapp6DManifest": "6d/TP.cfg",
+    "mappMotionManifest": "motion/TP.cfg",
+    "mappViewManifest": "view/TP.cfg"
+  }
+}
+```
+
+Run `br-studio run --request <manifest-review.json>` and retain the JSON response. Add `--format markdown` to view the package identities and rule results. The report records each manifest SHA-256, exact selector, internal build and declared library version ranges. It checks the proposed Studio and Runtime builds and the three package selectors against the applicable dependencies and lockouts. Rules for products outside the request remain `deferred`.
+
+Keep the publisher signature and installer hash with the manifest response. After installation, run `simulation_environment` against the actual AS4 root with the reviewed selectors. Use `simulation_preflight` once the project, selected CPU and native export are available. [Installed package checks](simulation-preflight.md#check-a-proposed-package-selection)

@@ -8,9 +8,10 @@ import re
 from .json_io import json_snapshot
 from .launchpad_export import inventory_export
 from .mptraffic_definition import check_installed_definition
-from .preflight import (PACKAGE_ROOT, build_preflight, check_range, engine, numeric_version, runtime_order,
-                        selected_package, within)
-from .project import SavedFiles
+from .preflight import (PACKAGE_ROOT, STUDIO_VERSION, build_preflight, check_range, engine, numeric_version,
+                        package_constraints, properties, runtime_order, selected_package, technology_package_element,
+                        within)
+from .project import SavedFiles, children
 from .windows_msi import INSTALLSTATE_DEFAULT, installed_product
 
 
@@ -279,21 +280,76 @@ def check_package_selection(reader, studio_version, installed, proposed):
             reader.issue("error", "simulation_selector_unavailable", PACKAGE_ROOT / name,
                          f"The proposed {name} selector {selector} has no verified catalog candidate for this check")
             continue
-        manifest = Path(candidate["manifest"])
-        for constraint in candidate["constraints"]:
-            target = constraint.get("VersionType")
-            selected = versions.get(target)
-            state = "deferred"
-            if target in versions:
-                state = check_range(reader, manifest, target, selected, constraint.get("FromVersion"),
-                                    constraint.get("ToVersion"), lockout=constraint["id"].startswith("Lockout"))
-            elif not target:
-                reader.issue("warning", "unverified_version_range", manifest,
-                             f"{constraint['id']} does not identify a version to compare")
-                state = "unverified"
-            constraints.append({**constraint, "package": name, "manifest": manifest.as_posix(),
-                                "selectedVersion": selected, "state": state})
+        constraints.extend(review_package_rules(reader, name, Path(candidate["manifest"]), candidate["constraints"],
+                                                versions))
     return {"state": prerequisite_state(reader.diagnostics[start:]), "packages": packages, "constraints": constraints}
+
+
+def review_package_rules(reader, name, manifest, rules, versions):
+    results = []
+    for constraint in rules:
+        target = constraint.get("VersionType")
+        selected = versions.get(target)
+        state = "deferred"
+        if target in versions:
+            state = check_range(reader, manifest, target, selected, constraint.get("FromVersion"),
+                                constraint.get("ToVersion"), lockout=constraint["id"].startswith("Lockout"),
+                                version_key=runtime_order if target == "AutomationRuntime" else numeric_version)
+        elif not target:
+            reader.issue("warning", "unverified_version_range", manifest,
+                         f"{constraint['id']} does not identify a version to compare")
+            state = "unverified"
+        results.append({**constraint, "package": name, "manifest": manifest.as_posix(),
+                        "selectedVersion": selected, "state": state})
+    return results
+
+
+def simulation_manifest_review(manifests, family, studio_version, runtime_version):
+    pair = simulator_pair(family)
+    report = SavedFiles(manifests["mapp6D"].parent)
+    if not STUDIO_VERSION.fullmatch(f"AS{studio_version}") or within(studio_version, MINIMUM_STUDIO, None) is not True:
+        report.issue("error", "simulation_studio_minimum", Path("."),
+                     f"Expected a proposed AS4 build of {MINIMUM_STUDIO} or later")
+    if within(runtime_version, MINIMUM_RUNTIME, None, version_key=runtime_order) is not True:
+        report.issue("error", "simulation_runtime_minimum", Path("."),
+                     f"Expected a proposed Automation Runtime build of {MINIMUM_RUNTIME} or later")
+    minimums = {"mapp6D": pair.minimumSelector, "mappMotion": MINIMUM_MOTION, "mappView": None}
+    versions = {"AutomationStudio": studio_version, "AutomationRuntime": runtime_version}
+    packages, constraints, rules = {}, [], []
+    for name in SIMULATION_PACKAGES:
+        manifest = manifests[name].absolute()
+        source = SavedFiles(manifest.parent)
+        package = technology_package_element(source, manifest)
+        report.diagnostics.extend(source.diagnostics)
+        if package is None:
+            continue
+        header = properties(package)
+        selector, build = header.get("Version"), header.get("InternalVersion")
+        libraries = {item.get("ID"): details
+                     for group in children(package, "Group") if group.get("ID") == "SubVersions"
+                     for item in children(group, "Group") if (details := properties(item)).get("Type") == "Library"}
+        packages[name] = {"internalName": header.get("InternalName"), "selector": selector, "internalVersion": build,
+                          "manifest": manifest.as_posix(), "manifestSha256": source.sources[manifest.as_posix()],
+                          "libraryRanges": libraries}
+        if header.get("InternalName") != name:
+            report.issue("error", "package_identity_mismatch", manifest, f"Expected a {name} technology package")
+            continue
+        if (not eligible_package_versions(selector, build, minimums[name])
+                or (name == "mapp6D" and not all(same_family(value, family) for value in (selector, build)))):
+            report.issue("error", "simulation_manifest_version_mismatch", manifest,
+                         f"{name} selector {selector!r} and build {build!r} must match the reviewed {family} prerequisites")
+            continue
+        versions[name] = selector
+        rules.append((name, manifest, package_constraints(package)))
+    for name, manifest, items in rules:
+        constraints.extend(review_package_rules(report, name, manifest, items, versions))
+    return {
+        "evidence": "staged_technology_package_manifests",
+        "simulationManifestReview": {"state": prerequisite_state(report.diagnostics), "targetMapp6D": family,
+                                     "studioVersion": studio_version, "runtimeVersion": runtime_version,
+                                     "packages": packages, "constraints": constraints},
+        "diagnostics": [dict(item, scope="simulation") for item in report.diagnostics],
+    }
 
 
 def simulation_environment(studio, family, simulator_zip=None, *, companion_media=None, package_selectors=None):

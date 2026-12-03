@@ -206,25 +206,32 @@ def selected_package(source, selection):
         source.issue("error", "package_version_missing", manifest,
                      f"{name} {version} is absent from the selected catalog. Catalog directories: {', '.join(candidates) or 'none'}")
         return entry, None, manifest
-    node, _ = source.xml(manifest, "Configuration")
-    if node is None:
+    package = technology_package_element(source, manifest)
+    if package is None:
         return entry, None, manifest
-
-    elements = [item for item in children(node, "Element") if item.get("Type") == "TechnologyPackage"]
-    if len(elements) != 1:
-        source.issue("error", "invalid_package_manifest", manifest, "Expected one TechnologyPackage element")
-        return entry, None, manifest
-    package = elements[0]
     header = properties(package)
     if header.get("InternalName") != name or header.get("Version") != version:
         source.issue("error", "package_identity_mismatch", manifest, f"Manifest does not identify {name} {version}")
         return entry, None, manifest
     entry["internalVersion"] = header.get("InternalVersion")
-    for group in children(package, "Group"):
-        identifier = group.get("ID") or ""
-        if identifier.startswith(("Dependency", "Lockout")):
-            entry["constraints"].append({"id": identifier, **properties(group)})
+    entry["constraints"] = package_constraints(package)
     return entry, package, manifest
+
+
+def technology_package_element(source, manifest):
+    node, _ = source.xml(manifest, "Configuration")
+    if node is None:
+        return None
+    elements = [item for item in children(node, "Element") if item.get("Type") == "TechnologyPackage"]
+    if len(elements) != 1:
+        source.issue("error", "invalid_package_manifest", manifest, "Expected one TechnologyPackage element")
+        return None
+    return elements[0]
+
+
+def package_constraints(package):
+    return [{**properties(group), "id": group.get("ID")} for group in children(package, "Group")
+            if (group.get("ID") or "").startswith(("Dependency", "Lockout"))]
 
 
 def module_payloads(source, directory, name):

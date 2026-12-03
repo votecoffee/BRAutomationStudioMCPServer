@@ -70,7 +70,7 @@ For an installed AS4 toolchain, `build_preflight` compares the project with the 
 
 Use `widget_package_review` to inventory saved mapp View widget library entries before a build or join them to a retained build log and RUC. [Widget package review](skills/br-automation-studio/references/widget-package-review.md)
 
-Review staged technology packages with the [AS4 package media workflow](skills/br-automation-studio/references/as4-package-media.md).
+Use `simulation_manifest_review` to compare the staged AS4 6D, Motion and View manifests against the proposed Studio and Runtime builds. [AS4 package media workflow](skills/br-automation-studio/references/as4-package-media.md)
 
 Use `simulation_environment` to check the AS4 package catalog, simulator registration and saved media during workstation setup. It can check three proposed package selectors against their installed manifests and identify the reviewed 2.7 controller, Flyway and maintenance archives by hash. Use `simulation_preflight` to check the saved package selections and installed builds. Pass `environmentReport` to compare them with the retained workstation review. Set `inspectLaunchPadExport` to fingerprint the native export and inventory the XML groups observed in the AS4 2.2 importer. [Simulation prerequisites and MpTraffic definition check](skills/br-automation-studio/references/simulation-preflight.md)
 
