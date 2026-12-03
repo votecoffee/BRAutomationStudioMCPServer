@@ -19,6 +19,7 @@ HOLD_HMI = ("hold.phase", HOLD_RELEASE_TOTAL, "hold.heartbeat")
 INSPECTION_MOTION = tuple(f"inspection.{field}" for field in RELEASE_MOTION_FIELDS)
 RECIPE_FIELDS = ("sampleScan", "shuttleId", "active", "name", "productLabel")
 RECIPE_COLUMNS = tuple(f"inspection.recipeObservation.{field}" for field in RECIPE_FIELDS)
+HOLD_RECIPE_COLUMNS = tuple(f"hold.recipeObservation.{field}" for field in RECIPE_FIELDS)
 POSITION_COLUMNS = tuple(f"{phase}.{field}" for phase in ("inspection", "return", "hold")
                          for field in (*POSITION_FIELDS, POSITION_TIME))
 RESULT = ("requestId", "shuttleId", "acknowledged", "approved")
@@ -230,7 +231,7 @@ def scan_hold_range(capture):
 
 
 def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_release_total=False,
-                      verify_scan_clock=False, verify_recipe_at_release=False):
+                      verify_scan_clock=False, verify_recipe_at_release=False, verify_recipe_at_next_hold=False):
     capture = trace.get("scanCapture") if isinstance(trace, dict) else None
     if not isinstance(capture, dict):
         raise ValueError("A CSV input needs a scanCapture object in the cycle trace")
@@ -294,15 +295,18 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
     read_scan_time = verify_scan_clock and scan_time_column in header
     if read_scan_time:
         required.add(SCAN_TIME)
-    known_optional = {SCAN_TIME, *HOLD_HMI, *INSPECTION_MOTION, *POSITION_COLUMNS, *RECIPE_COLUMNS}
+    known_optional = {SCAN_TIME, *HOLD_HMI, *INSPECTION_MOTION, *POSITION_COLUMNS, *RECIPE_COLUMNS,
+                      *HOLD_RECIPE_COLUMNS}
     if set(columns) - (required | known_optional):
         raise ValueError("scanCapture.columns refers to an unknown scan field")
     motion_columns = {role: columns.get(role, role) for role in INSPECTION_MOTION if role in columns or role in header}
     position_columns = {role: columns.get(role, role) for role in POSITION_COLUMNS if role in columns or role in header}
-    recipe_columns = {}
-    if verify_recipe_at_release:
-        recipe_columns = {role: columns.get(role, role) for role in RECIPE_COLUMNS if role in columns or role in header}
-    required.update(motion_columns, recipe_columns)
+    recipe_roles = (*(RECIPE_COLUMNS if verify_recipe_at_release else ()),
+                    *(HOLD_RECIPE_COLUMNS if verify_recipe_at_next_hold else ()))
+    recipe_columns = {role: columns.get(role, role) for role in recipe_roles if role in columns or role in header}
+    release_recipe_roles = [role for role in recipe_columns if role.startswith("inspection.")]
+    hold_recipe_roles = [role for role in recipe_columns if role.startswith("hold.")]
+    required.update(motion_columns)
     fields = {columns.get(role, role) for role in required}
     detect_status = ("hold.phase", "hold.heartbeat") if verify_release_total else HOLD_HMI
     status_fields = HOLD_HMI if extended_hold or any(columns.get(role, role) in header for role in detect_status) else ()
@@ -316,6 +320,11 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
     if position_headers & wanted or len(position_sources) != len(position_headers):
         raise ValueError("A CSV position column can be shared across phases only for the same position field")
     wanted.update(position_headers)
+    recipe_sources = {(column, role.rpartition(".")[2]) for role, column in recipe_columns.items()}
+    recipe_headers = set(recipe_columns.values())
+    if recipe_headers & wanted or len(recipe_sources) != len(recipe_headers):
+        raise ValueError("A CSV recipe column can be shared across phases only for the same recipe field")
+    wanted.update(recipe_headers)
     if not header or not all(column.strip() for column in header) or len(set(header)) != len(header):
         raise ValueError("The CSV header needs distinct nonempty column names")
     if missing := wanted.difference(header):
@@ -354,8 +363,8 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
             if verify_release_total:
                 outbound["releaseTotal"] = row.number(HOLD_RELEASE_TOTAL)
             outbound.update({role.partition(".")[2]: row.get(role) for role in motion_columns})
-            if recipe_columns:
-                outbound["recipeObservation"] = row.recipe_observation(recipe_columns)
+            if release_recipe_roles:
+                outbound["recipeObservation"] = row.recipe_observation(release_recipe_roles)
             outbound.update(row.position("inspection", position_columns))
             if checkpoints:
                 outbound.update({field: row.number(f"inspection.{field}") for field in MONITOR_CHECKPOINTS})
@@ -377,6 +386,8 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
             hold = row.hold(scan, stations, status_fields)
             hold.update(time_sample)
             hold.update(row.position("hold", position_columns))
+            if hold_recipe_roles:
+                hold["recipeObservation"] = row.recipe_observation(hold_recipe_roles)
         elif hold_scan < scan and (hold_through_last or scan <= hold_end):
             held_rows.append(row.hold(scan, stations, status_fields))
     summary.update(records=records, inspectionScans=[start, end], returnScans=[return_start, return_end],

@@ -7,10 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from br_automation_studio.cycle_capture import FIELDS, HOLD_HMI, RECIPE_COLUMNS, materialize_cycle
+from br_automation_studio.cycle_capture import FIELDS, HOLD_HMI, HOLD_RECIPE_COLUMNS, RECIPE_COLUMNS, materialize_cycle
 from br_automation_studio.cycle_trace import (
-    bind_cycle_build, check_adjacent_scan, check_cycle, check_position_time_handoff, check_release_recipe, check_release_total,
-    check_return_positions,
+    bind_cycle_build, check_adjacent_scan, check_cycle, check_next_hold_recipe, check_position_time_handoff,
+    check_release_recipe, check_release_total, check_return_positions,
 )
 from br_automation_studio.station_trace import ARRIVAL, FLAGS, MONITOR_CHECKPOINTS, POSITION_TIME, SCAN_TIME, TraceIssue
 
@@ -375,19 +375,21 @@ class CycleTraceTest(unittest.TestCase):
             self.assertEqual(capture["sha256"], sha256(contents).hexdigest())
             return result, capture
 
-    def test_recipe_observation_must_match_the_exact_release_scan(self):
+    def test_recipe_observations_match_the_exact_release_and_next_hold_scans(self):
         capture, columns, rows = self.scan_csv()
         recipe = {"recipeName": "Inspection, vertical", "productLabel": "0007", "receipt": {"sha256": "e" * 64}}
         expected = {"sampleScan": 12, "shuttleId": 3, "active": True, "name": recipe["recipeName"],
                     "productLabel": recipe["productLabel"]}
         headers = {role: f"Recipe {field}" for role, field in zip(RECIPE_COLUMNS, expected)}
-        capture["scanCapture"]["columns"] = headers
+        hold_headers = dict(zip(HOLD_RECIPE_COLUMNS, headers.values()))
+        mapping = headers | hold_headers
+        capture["scanCapture"]["columns"] = mapping
         buffer = StringIO(newline="")
         writer = csv.DictWriter(buffer, fieldnames=[*columns, *headers.values()])
         writer.writeheader()
         for row in rows:
-            sample = ({headers[role]: value for role, value in zip(RECIPE_COLUMNS, expected.values())}
-                      if row["scan"] == 12 else {})
+            observed = expected | {"sampleScan": row["scan"]}
+            sample = dict(zip(headers.values(), observed.values())) if row["scan"] in (12, 18) else {}
             writer.writerow(row | sample)
         raw = buffer.getvalue().encode("utf-8")
         capture["scanCapture"]["sha256"] = sha256(raw).hexdigest()
@@ -395,13 +397,23 @@ class CycleTraceTest(unittest.TestCase):
             path = Path(temporary) / "recipe.csv"
             path.write_bytes(raw)
             summary = {}
-            trace = materialize_cycle(capture, path, summary, verify_recipe_at_release=True)
+            trace = materialize_cycle(capture, path, summary, verify_recipe_at_release=True,
+                                      verify_recipe_at_next_hold=True)
 
         cycle = self.run_cycle(trace)
         check_release_recipe(trace["inspectionLeg"], recipe, cycle)
         self.assertEqual(cycle["releaseRecipeReview"]["observed"], expected)
         self.assertEqual(cycle["releaseRecipeReview"]["state"], "matched")
-        self.assertEqual(summary["recipeObservationColumns"], headers)
+        self.assertEqual(summary["recipeObservationColumns"], mapping)
+        check_next_hold_recipe(trace["nextHold"], recipe, cycle)
+        hold = cycle["nextHoldRecipeReview"]
+        self.assertEqual((hold["state"], hold["nextHoldScan"], hold["requestId"]), ("matched", 18, 13))
+        self.assertEqual(hold["observed"], expected | {"sampleScan": 18})
+        trace["nextHold"]["recipeObservation"]["sampleScan"] = 12
+        with self.assertRaises(TraceIssue) as stale:
+            check_next_hold_recipe(trace["nextHold"], recipe, cycle)
+        self.assertEqual(stale.exception.code, "cycle_recipe_next_hold_sample_mismatch")
+        self.assertEqual(cycle["nextHoldRecipeReview"]["mismatchedFields"], ["sampleScan"])
 
         scans = trace["inspectionLeg"]["scans"]
         for key, value in (("sampleScan", 11), ("shuttleId", 4), ("active", False), ("productLabel", "7")):

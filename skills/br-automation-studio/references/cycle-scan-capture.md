@@ -84,6 +84,10 @@ In the AS4.12 / J4.93 synthetic rehearsal, the PLC published 0.5 m/s and 4 m/s²
 
 For `verifyRecipeAtRelease`, map the PLC observation to `inspection.recipeObservation.sampleScan`, `inspection.recipeObservation.shuttleId`, `inspection.recipeObservation.active`, `inspection.recipeObservation.name` and `inspection.recipeObservation.productLabel`. Use exact text for the name and label, including any leading zeros in the label. The matched observation goes on the same scan row as the rising Release flag. Other rows may leave these cells blank. [Match the recipe on the Release scan](cycle-trace-review.md#match-the-recipe-on-the-release-scan)
 
+### Record the recipe at the next hold
+
+For `verifyRecipeAtNextHold`, record the same five fields with the `hold.recipeObservation.` prefix on the first next-hold row. If one PLC sample stream serves both phases, map the inspection and hold roles for each field to the same physical column. Br-studio reads the hold observation at `scanCapture.nextHoldScan`. [Next-hold recipe check](cycle-trace-review.md#match-the-recipe-at-the-next-inspection-hold)
+
 ## Check station positions in the scan file
 
 Map the five optional position columns to the recorded PLC sample fields and set `positionToleranceMicrometres` in the cycle review request. Check the source position on the Release edge and the destination position on the accepted arrival scan. Use the position sample's own scan index and shuttle ID. Preserve coordinate text in metres and the sample validity flag. Blank values are permitted where the capture provides no observation. Read `cycleTraceReview.scanCapture.positionColumns` for the selected headers and `cycleTraceReview.outbound.positionReview` for the comparison. [Position checks and required RUC evidence](station-trace-review.md#check-position-at-the-two-station-events)

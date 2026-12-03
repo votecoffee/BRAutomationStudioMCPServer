@@ -98,19 +98,24 @@ class CycleArchiveTest(unittest.TestCase):
             write_json(path, {"recipeName": "FixedLoop"})
             digest = sha256(path.read_bytes()).hexdigest()
             request = read_json(cycle, 4096)
-            request["arguments"].update(recipeReadback=path.relative_to(root).as_posix(), verifyRecipeAtRelease=True)
+            request["arguments"].update(recipeReadback=path.relative_to(root).as_posix(),
+                                        verifyRecipeAtRelease=True, verifyRecipeAtNextHold=True)
             write_json(cycle, request)
             recipe = {"state": "matched", "source": "synthetic", "recipeName": "FixedLoop",
                       "inspectionStation": "Load", "productLabel": "Test",
                       "receipt": {"path": str(path), "sha256": digest}}
             replay.return_value["result"]["stationReview"] = {"recipeReadback": recipe}
             witness = {"state": "matched", "releaseScan": 12, "recipeReadbackSha256": digest}
-            replay.return_value["result"]["cycleTraceReview"] = witness | {"releaseRecipeReview": witness}
+            hold = {"state": "matched", "nextHoldScan": 18, "requestId": 13, "recipeReadbackSha256": digest}
+            replay.return_value["result"]["cycleTraceReview"] = {
+                "state": "matched", "releaseRecipeReview": witness, "nextHoldRecipeReview": hold,
+            }
             baseline = write_baseline(cycle, replay)
             report = cycle_archive_review(cycle, replay, expected_inventory_file=baseline.name)["cycleArchiveReview"]
             self.assertEqual(report["state"], "matched")
             self.assertEqual(report["recipeReadback"]["receipt"]["sha256"], digest)
             self.assertEqual(report["releaseRecipeReview"], witness)
+            self.assertEqual(report["nextHoldRecipeReview"], hold)
             self.assertEqual(replay.call_args_list[0].args[0]["arguments"]["recipeReadback"], "evidence/recipe-readback.json")
             self.assertNotIn("recipeReadback", replay.call_args_list[1].args[0]["arguments"])
 

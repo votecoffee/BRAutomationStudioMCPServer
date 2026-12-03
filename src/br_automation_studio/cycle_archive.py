@@ -211,11 +211,13 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                 raise ValueError("The replayed recipe readback differs from the archived file")
             result["recipeReadback"] = {key: recipe[key] for key in ("source", "recipeName", "productLabel",
                                                                   "inspectionStation", "receipt")}
-            if cycle_args.get("verifyRecipeAtRelease"):
-                witness = cycle["cycleTraceReview"]["releaseRecipeReview"]
-                if witness["state"] != "matched":
-                    raise ValueError("The cycle replay needs matched recipe evidence on the Release scan")
-                result["releaseRecipeReview"] = witness
+            for option, key in (("verifyRecipeAtRelease", "releaseRecipeReview"),
+                                ("verifyRecipeAtNextHold", "nextHoldRecipeReview")):
+                if cycle_args.get(option):
+                    witness = cycle["cycleTraceReview"][key]
+                    if witness["state"] != "matched" or witness["recipeReadbackSha256"] != expected["sha256"]:
+                        raise ValueError("The replayed recipe observation must match the archived recipe readback")
+                    result[key] = witness
         result.update(state="issues" if "issues" in statuses else "partial" if "partial" in statuses else "matched",
                       captureKind=cycle.get("cycleHmiReview", {}).get("captureKind"),
                       sessionId=smoke.get("sessionId"), holdWindow=hold.get("window"))

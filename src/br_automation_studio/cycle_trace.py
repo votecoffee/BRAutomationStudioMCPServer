@@ -284,35 +284,45 @@ def check_release_total(trace, cycle, event):
     result.update(state="matched", before=initial, atHold=hold["releaseTotal"])
 
 
-def check_release_recipe(inspection, recipe, cycle):
-    scan, = cycle["outbound"]["releaseScans"]
-    row = next(row for row in inspection["scans"] if row["scan"] == scan)
-    expected = {"sampleScan": scan, "shuttleId": inspection["shuttleId"], "active": True,
+def check_recipe_observation(sample, recipe, scan, shuttle, result, milestone, code):
+    expected = {"sampleScan": scan, "shuttleId": shuttle, "active": True,
                 "name": recipe["recipeName"], "productLabel": recipe["productLabel"]}
-    result = cycle["releaseRecipeReview"] = {"state": "incomplete", "releaseScan": scan, "expected": expected,
-                                            "recipeReadbackSha256": recipe["receipt"]["sha256"]}
-    sample = row.get("recipeObservation")
+    result.update(state="incomplete", expected=expected, recipeReadbackSha256=recipe["receipt"]["sha256"])
     if sample is None:
-        raise TraceIssue("cycle_recipe_release_sample_missing", f"Capture the active recipe at Release scan {scan}",
-                         "warning")
+        raise TraceIssue(f"{code}_missing", f"Capture the active recipe at {milestone} scan {scan}", "warning")
     if not isinstance(sample, dict):
         result["state"] = "issues"
-        raise TraceIssue("cycle_recipe_release_sample_invalid", f"Expected a recipe observation object at scan {scan}")
+        raise TraceIssue(f"{code}_invalid", f"Expected a recipe observation object at {milestone} scan {scan}")
     actual = result["observed"] = {key: sample.get(key) for key in expected}
     missing = [key for key, value in actual.items() if value in (None, "")]
     if missing:
-        raise TraceIssue("cycle_recipe_release_sample_missing",
-                         f"Recipe observation at Release scan {scan} lacks {', '.join(missing)}", "warning")
+        raise TraceIssue(f"{code}_missing",
+                         f"Recipe observation at {milestone} scan {scan} lacks {', '.join(missing)}", "warning")
     if (not integer(actual["sampleScan"]) or not integer(actual["shuttleId"], 1) or type(actual["active"]) is not bool
             or not all(isinstance(actual[key], str) and actual[key].strip() for key in ("name", "productLabel"))):
         result["state"] = "issues"
-        raise TraceIssue("cycle_recipe_release_sample_invalid", f"Invalid recipe observation fields at Release scan {scan}")
+        raise TraceIssue(f"{code}_invalid", f"Invalid recipe observation fields at {milestone} scan {scan}")
     differences = [key for key, value in expected.items() if actual[key] != value]
     if differences:
         result.update(state="issues", mismatchedFields=differences)
-        raise TraceIssue("cycle_recipe_release_sample_mismatch",
-                         f"Recipe observation at Release scan {scan} differs in {', '.join(differences)}")
+        raise TraceIssue(f"{code}_mismatch",
+                         f"Recipe observation at {milestone} scan {scan} differs in {', '.join(differences)}")
     result["state"] = "matched"
+
+
+def check_release_recipe(inspection, recipe, cycle):
+    scan, = cycle["outbound"]["releaseScans"]
+    row = next(row for row in inspection["scans"] if row["scan"] == scan)
+    result = cycle["releaseRecipeReview"] = {"releaseScan": scan}
+    check_recipe_observation(row.get("recipeObservation"), recipe, scan, inspection["shuttleId"], result,
+                             "Release", "cycle_recipe_release_sample")
+
+
+def check_next_hold_recipe(sample, recipe, cycle):
+    hold = cycle["nextHold"]
+    result = cycle["nextHoldRecipeReview"] = {"nextHoldScan": hold["scan"], "requestId": hold["requestId"]}
+    check_recipe_observation(sample.get("recipeObservation"), recipe, hold["scan"], hold["shuttleId"], result,
+                             "next hold", "cycle_recipe_next_hold_sample")
 
 
 def check_return_positions(report, trace, tolerance_um, cycle, *, max_position_sample_age_us=None):
@@ -373,7 +383,7 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                        max_release_to_next_hold_scans=None, verify_scan_clock=False, max_position_sample_age_us=None,
                        max_release_to_next_hold_us=None, hmi_environment_report_path=None,
                        require_traffic_mapping_lines=False, require_hmi_session_receipt=False, recipe_readback=None,
-                       verify_recipe_at_release=False):
+                       verify_recipe_at_release=False, verify_recipe_at_next_hold=False):
     report = launchpad_route_review(project, configuration, cpu, manager_id, lpj, readback, name_map, job_directory,
                                     include_stations=True, recipe_readback=recipe_readback)
     result = report["cycleTraceReview"] = {"state": "not_checked", "sourceStation": source_station}
@@ -447,6 +457,7 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                 read_project_events=lambda: read_project_events(project, job_directory, report["rucReview"]),
                 verify_release_total=release_total_event is not None,
                 verify_scan_clock=verify_scan_clock, verify_recipe_at_release=verify_recipe_at_release,
+                verify_recipe_at_next_hold=verify_recipe_at_next_hold,
             )
             evidence_path = trace_path
         elif isinstance(trace, dict) and "scanCapture" in trace:
@@ -458,6 +469,10 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
             result["phase"] = "release_recipe"
             evidence_path = scan_csv_path or trace_path
             check_release_recipe(trace["inspectionLeg"], report["stationReview"]["recipeReadback"], result)
+        if verify_recipe_at_next_hold:
+            result["phase"] = "next_hold_recipe"
+            evidence_path = scan_csv_path or trace_path
+            check_next_hold_recipe(trace["nextHold"], report["stationReview"]["recipeReadback"], result)
         if release_total_event is not None:
             result["phase"] = "release_total"
             evidence_path = scan_csv_path or trace_path
