@@ -270,6 +270,9 @@ def markdown(response):
             for role, binding in status.items():
                 lines.append(f"- Pinned held status {text(role)} · {text(binding['stringIdentifier'])}"
                              f" → {text(binding['domId'])}")
+        for role, pinned in plan["manifest"].get("recipeDisplayBindings", {}).items():
+            lines.append(f"- Pinned recipe display {text(role)} · {text(pinned['stringIdentifier'])}"
+                         f" → {text(pinned['domId'])}")
         if route := plan["manifest"].get("launchPadRoute"):
             lines.append(f"- LaunchPad route for {text(route['manager'])} · Export SHA-256 {route['files']['export']['sha256']}")
             if export_report := route["files"].get("exportReview"):
@@ -621,6 +624,9 @@ def markdown_ruc(response, text):
             for role, binding in status.items():
                 lines.append(f"- Verified compiled held status {text(role)} · {text(binding['stringIdentifier'])}"
                              f" → {text(binding['domId'])} · OPC UA type {text(binding['compiled']['dataType'])}")
+        for role, pinned in review.get("recipeDisplayBindings", {}).items():
+            lines.append(f"- Verified compiled recipe display {text(role)} · {text(pinned['stringIdentifier'])}"
+                         f" → {text(pinned['domId'])} · OPC UA type {text(pinned['compiled']['dataType'])}")
         if binding is None or review["modules"] or review["widgets"]:
             lines.append(f"- 6D module elements read {len(review['modules'])} · Rendered widgets read {len(review['widgets'])}")
     if environment := review.get("environmentReport"):

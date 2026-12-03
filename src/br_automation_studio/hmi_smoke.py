@@ -5,16 +5,13 @@ from decimal import Decimal
 from typing import ClassVar
 
 from .arsim_smoke import HOST, arsim_smoke
-from .binding_review import BINDING_FIELDS
+from .binding_review import BINDING_FIELDS, HELD_STATUS_ROLES, RECIPE_DISPLAY_ROLES, STATUS_BINDING_GROUPS
 from .browser_smoke import ChromeProbe
 from .json_io import read_json
 from .opcua_smoke import INTEGER_NODE_TYPES, OpcUaProbe, StatusNode
 from .ruc_review import review_ruc
 from .start_page import StartPageWidget
 from .runtime_capture import RuntimeScanCapture
-
-HELD_STATUS_ROLES = ("requestId", "shuttleId", "phase", "releaseTotal")
-
 
 def check_samples(before, browser, after, expected_type, comparison):
     if any(before[key] != after[key] for key in ("ownedListener", "nodeId")):
@@ -65,10 +62,12 @@ def read_status_bindings(path, counter):
             raise ValueError("Select distinct status widgets and OPC UA identifiers, separate from the counter")
         role = row.get("role")
         if "role" in row:
-            if role not in HELD_STATUS_ROLES or role in roles:
-                raise ValueError(f"Each specified held-status role must be unique and one of {', '.join(HELD_STATUS_ROLES)}")
-            if type(expected) is not int:
+            if role not in (*HELD_STATUS_ROLES, *RECIPE_DISPLAY_ROLES) or role in roles:
+                raise ValueError("Each held-status role or recipe-display role must be recognized and unique")
+            if role in HELD_STATUS_ROLES and type(expected) is not int:
                 raise ValueError("Held-status roles need integer expected values")
+            if role in RECIPE_DISPLAY_ROLES and not isinstance(expected, str):
+                raise ValueError("Recipe-display roles need text expected values")
             roles.add(role)
         widgets.add(widget)
         identifiers.add(identifier)
@@ -97,13 +96,16 @@ class HmiProbe:
         if heartbeat := reviewed.get("heartbeatBinding"):
             if any(binding[key] != heartbeat[key] for key in BINDING_FIELDS):
                 raise ValueError("The HMI heartbeat must use the binding pinned in the build")
-        if self.status_bindings and (pinned := reviewed.get("heldStatusBindings")):
-            selected = {row["role"]: row["bindingReview"] for row in self.status_bindings if "role" in row}
-            if selected.keys() != pinned.keys() or any(
-                any(binding[key] != pinned[role][key] for key in BINDING_FIELDS)
-                for role, binding in selected.items()
-            ):
-                raise ValueError("The HMI held-status roles must use the bindings pinned in the build")
+        if self.status_bindings:
+            for key, roles in STATUS_BINDING_GROUPS:
+                if pinned := reviewed.get(key):
+                    selected = {row["role"]: row["bindingReview"] for row in self.status_bindings if row.get("role") in roles}
+                    if selected.keys() != pinned.keys() or any(
+                        any(binding[field] != pinned[role][field] for field in BINDING_FIELDS)
+                        for role, binding in selected.items()
+                    ):
+                        label = "held-status" if key == "heldStatusBindings" else "recipe-display"
+                        raise ValueError(f"The HMI {label} roles must use the bindings pinned in the build")
         compiled = binding["compiled"]
         endpoint = compiled["endpoint"]
         port = profile["opcUaPort"]

@@ -114,6 +114,8 @@ With br-studio 0.149.0 or later, add string-valued `expectedValue` entries to th
 
 For a product label such as `"0007"`, use that exact JSON string. The tool verifies the saved declaration and compiled `i=12` node, reads Good, scalar `String` values before and after the browser run, and compares exact text in both documents. The report records the binding, direct values and displayed text under `arsimSmoke.hmi`. [Saved and compiled binding checks](ruc-binding-review.md#verify-the-saved-iec-type)
 
+When the build pins `recipeName` and `productLabel`, use both roles and their pinned widget and node IDs in the runtime file. The smoke request checks the pins before creating the runtime session. [Pin the recipe display bindings](native-build.md#pin-the-recipe-display-bindings)
+
 ## Read the evidence
 
 1. Confirm the binding, compiled default visualization, 6D configuration and rendered Assembly6D links belong to the same completed build. A binding or default visualization mismatch stops before runtime materialization.

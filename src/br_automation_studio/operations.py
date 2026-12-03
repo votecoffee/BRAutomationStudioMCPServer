@@ -7,12 +7,12 @@ from typing import Callable
 
 from .arsim_smoke import arsim_smoke
 from .assembly_io import assembly_io_review
-from .binding_review import BindingTarget, review_saved_binding
+from .binding_review import HELD_STATUS_ROLES, RECIPE_DISPLAY_ROLES, BindingTarget, review_saved_binding
 from .browser_smoke import ChromeProbe
 from .cycle_archive import cycle_archive_create, cycle_archive_review
 from .cycle_trace import RELEASE_TOTAL_EVENTS, cycle_trace_review
 from .held_status_scan import held_status_scan_review
-from .hmi_smoke import HELD_STATUS_ROLES, arsim_hmi_smoke, read_status_bindings
+from .hmi_smoke import arsim_hmi_smoke, read_status_bindings
 from .inspection import inspect_project
 from .layout_device import layout_device_review
 from .layout_svg import layout_svg_review
@@ -504,8 +504,12 @@ def build_hmi_bindings(arguments, request_directory):
     statuses = ()
     if status_path is not None:
         statuses = read_status_bindings(request_directory / status_path, heartbeat)
-        if {row.role for row in statuses} != set(HELD_STATUS_ROLES):
-            raise InvalidRequest("The build statusBindingFile needs one binding for each held-status role")
+        roles = {row.role for row in statuses}
+        held = set(HELD_STATUS_ROLES)
+        if not held <= roles or None in roles:
+            raise InvalidRequest("The build statusBindingFile needs one binding for each held-status role and a role on every entry")
+        if roles - held and roles - held != set(RECIPE_DISPLAY_ROLES):
+            raise InvalidRequest("Pin recipeName and productLabel together in the build statusBindingFile")
     return {"heartbeat_binding": heartbeat, "status_bindings": statuses}
 
 
@@ -775,7 +779,7 @@ BUILD_PLAN = Operation(
         **LAUNCHPAD_ROUTE_INPUTS,
         **BINDING_SELECTION,
         "statusBindingFile": {**STATUS_BINDING_FILE,
-                              "description": "Pin the four role-labeled held-status bindings with the startup heartbeat."},
+                              "description": "Pin the four held-status roles and optional recipeName and productLabel pair with the startup heartbeat."},
         "launchPadExport": SIMULATION_PREFLIGHT.arguments["launchPadExport"],
         "launchPadExportReport": {
             "type": "string", "minLength": 1,

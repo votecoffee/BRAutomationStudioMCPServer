@@ -146,31 +146,37 @@ def read_simulation_review(path, current):
 
 
 def plan_hmi_bindings(path, report, heartbeat, statuses):
-    from .binding_review import check_saved_binding
+    from .binding_review import STATUS_BINDING_GROUPS, check_saved_binding
     from .inspection import inspect_saved
     from .opcua_smoke import INTEGER_NODE_TYPES
 
     source = SavedFiles(path.parent)
     project = inspect_saved(source, Path(path.name), report["selectedConfiguration"], report["selectedCpu"])
     heartbeat = replace(heartbeat, verify_iec_type=True)
-    selected = {status.role: replace(heartbeat, widget=status.widget, identifier=status.identifier)
-                for status in statuses}
     evidence = {"heartbeatBinding": check_saved_binding(source, project, heartbeat, require_start_page=True)}
-    if selected:
-        evidence["heldStatusBindings"] = {
-            role: check_saved_binding(source, project, target, require_start_page=True)
-            for role, target in selected.items()
-        }
     report["savedBindingReview"] = evidence["heartbeatBinding"]
-    if selected:
-        report["savedHeldStatusBindings"] = evidence["heldStatusBindings"]
+    for key, roles in STATUS_BINDING_GROUPS:
+        selected = {
+            status.role: check_saved_binding(source, project,
+                                             replace(heartbeat, widget=status.widget, identifier=status.identifier),
+                                             require_start_page=True)
+            for status in statuses if status.role in roles
+        }
+        if selected:
+            evidence[key] = selected
+            report[f"saved{key[0].upper()}{key[1:]}"] = selected
     report["diagnostics"].extend(dict(item, scope="hmi_binding") for item in source.diagnostics)
-    for binding in (evidence["heartbeatBinding"], *evidence.get("heldStatusBindings", {}).values()):
-        if binding["state"] == "unverified":
-            issue(report, "error", "hmi_binding_unverified", f"Could not verify the saved binding for {binding['domId']}")
-        elif (binding["state"] == "matched"
-              and binding["saved"]["iecDeclaration"]["expectedDataType"] not in INTEGER_NODE_TYPES):
-            issue(report, "error", "hmi_binding_unverified", f"{binding['domId']} needs a directly declared IEC integer")
+    groups = (
+        ((evidence["heartbeatBinding"], *evidence.get("heldStatusBindings", {}).values()), INTEGER_NODE_TYPES, "integer"),
+        (evidence.get("recipeDisplayBindings", {}).values(), ("i=12",), "STRING"),
+    )
+    for bindings, data_types, iec_type in groups:
+        for binding in bindings:
+            if binding["state"] == "unverified":
+                issue(report, "error", "hmi_binding_unverified", f"Could not verify the saved binding for {binding['domId']}")
+            elif binding["state"] == "matched" and binding["saved"]["iecDeclaration"]["expectedDataType"] not in data_types:
+                issue(report, "error", "hmi_binding_unverified",
+                      f"{binding['domId']} needs a directly declared IEC {iec_type}")
     return evidence, source.snapshot()["files"]
 
 
@@ -569,7 +575,8 @@ def execute_build(path, studio_root, runtime_root, configuration, cpu, plan_sha2
                 if "heartbeatBinding" in manifest:
                     from .binding_review import verify_packaged_hmi_bindings
 
-                    artifact_error = "hmi_binding_unverified" if "heldStatusBindings" in manifest else "heartbeat_binding_unverified"
+                    has_status = bool(manifest.keys() & {"heldStatusBindings", "recipeDisplayBindings"})
+                    artifact_error = "hmi_binding_unverified" if has_status else "heartbeat_binding_unverified"
                     with ZipFile(ruc) as bundle:
                         job["package"].update(verify_packaged_hmi_bindings(bundle, staged, manifest))
                 if "trafficDetails" in manifest.get("launchPadRoute", {}):

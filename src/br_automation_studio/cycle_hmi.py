@@ -5,9 +5,9 @@ from pathlib import Path
 import re
 
 from .arsim_smoke import HOST
-from .binding_review import BINDING_FIELDS, BindingTarget
+from .binding_review import BINDING_FIELDS, HELD_STATUS_ROLES, RECIPE_DISPLAY_ROLES, STATUS_BINDING_GROUPS, BindingTarget
 from .browser_smoke import ASSEMBLY_WIDGET, http_status, layout_asset_paths, numeric_text, traffic_mapping_observation
-from .hmi_smoke import HELD_STATUS_ROLES, check_samples
+from .hmi_smoke import check_samples
 from .json_io import json_snapshot
 from .links import UnsupportedTrafficMapping, directed_svg_mapping_ids
 from .native_build import (RETAINED_ENVIRONMENT_REPORT, RETAINED_SIMULATION_PREFLIGHT_REPORT,
@@ -19,7 +19,6 @@ from .station_trace import TRACE_LIMIT, TraceIssue, integer
 
 
 SHA256 = re.compile(r"[a-f0-9]{64}")
-RECIPE_DISPLAY_ROLES = ("recipeName", "productLabel")
 
 
 def good_status(code):
@@ -37,17 +36,18 @@ def matches_pinned_binding(observed, pinned):
 
 
 def check_pinned_bindings(ruc, archived, hmi, *, combined, code):
-    if any(archived.get(field) != ruc.get(field) for field in ("heartbeatBinding", "heldStatusBindings")):
+    pinned_fields = ("heartbeatBinding", *(key for key, _ in STATUS_BINDING_GROUPS))
+    if any(archived.get(field) != ruc.get(field) for field in pinned_fields):
         raise TraceIssue(code, "The archived HMI report and selected RUC identify different pinned HMI bindings")
     heartbeat = ruc.get("heartbeatBinding")
     if heartbeat is not None and not matches_pinned_binding(hmi.get("bindingReview"), heartbeat):
         raise TraceIssue(code, "The HMI session heartbeat differs from the pinned RUC binding")
-    statuses = ruc.get("heldStatusBindings")
-    if combined or statuses is None:
+    statuses = {role: binding for key, _ in STATUS_BINDING_GROUPS for role, binding in ruc.get(key, {}).items()}
+    if combined or not statuses:
         return
     rows = hmi.get("statusBindingReviews")
     if not isinstance(rows, list):
-        raise TraceIssue(code, "The HMI session needs one observation for each pinned held-status binding")
+        raise TraceIssue(code, "The HMI session needs one observation for each pinned status binding")
     seen = set()
     for row in rows:
         if not isinstance(row, dict) or row.get("archive") != ruc["archive"]:
@@ -55,13 +55,15 @@ def check_pinned_bindings(ruc, archived, hmi, *, combined, code):
         if "role" not in row:
             continue
         role = row["role"]
+        if role in RECIPE_DISPLAY_ROLES and "recipeDisplayBindings" not in ruc:
+            continue
         if not isinstance(role, str) or role not in statuses or role in seen:
-            raise TraceIssue(code, "The HMI session needs the distinct held-status roles pinned in the RUC")
+            raise TraceIssue(code, "The HMI session needs the distinct status roles pinned in the RUC")
         if not matches_pinned_binding(row.get("bindingReview"), statuses[role]):
             raise TraceIssue(code, f"The HMI session's {role} differs from its pinned RUC binding")
         seen.add(role)
     if seen != statuses.keys():
-        raise TraceIssue(code, "The HMI session needs one observation for each pinned held-status binding")
+        raise TraceIssue(code, "The HMI session needs one observation for each pinned status binding")
 
 
 def hmi_run(document, ruc, *, combined=False):
@@ -266,6 +268,11 @@ def check_recipe_display(hmi, witness, recipe, widgets, result, verify_binding):
             or set(bindings.values()) & {witness["heartbeatIdentifier"], *witness["bindings"].values()}):
         raise TraceIssue("cycle_hmi_recipe_display_bindings",
                          "Supply separate hmi.recipeDisplayBindings identifiers for recipeName and productLabel")
+    for row in hmi["statusBindingReviews"]:
+        role = row.get("role")
+        if role in RECIPE_DISPLAY_ROLES and bindings[role] != row["bindingReview"]["stringIdentifier"]:
+            raise TraceIssue("cycle_hmi_recipe_display_bindings",
+                             f"The selected {role} identifier differs from the HMI receipt's recipe-display role")
     for role in RECIPE_DISPLAY_ROLES:
         review["values"][role] = check_status_role(hmi, result["packageSha256"], role, bindings[role], recipe[role],
                                                    widgets, verify_binding=verify_binding)
@@ -303,6 +310,8 @@ def recorded_status_roles(hmi):
         if "role" not in row:
             continue
         role = row["role"]
+        if role in RECIPE_DISPLAY_ROLES:
+            continue
         identifier = row["bindingReview"]["stringIdentifier"]
         if (role not in HELD_STATUS_ROLES or role in roles or not isinstance(identifier, str)
                 or not identifier.strip() or identifier in roles.values()):

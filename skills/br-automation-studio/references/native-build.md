@@ -63,6 +63,12 @@ With br-studio 0.128.0 or later, include `statusBindingFile` in both build reque
 
 Check `buildPlan.manifest.heldStatusBindings` for the saved selections. The job and RUC review check all four compiled bindings, types and CurrentRead access. In `arsim_status_smoke`, use the same role-to-widget and role-to-PLC mappings. Set `expectedValue` for the current rehearsal. Expected values can change between runs using the same verified RUC. [Inspection cycle and HMI](inspection-cycle-rehearsal.md#capture-the-hmi-and-cycle-together)
 
+### Pin the recipe display bindings
+
+With br-studio 0.152.0 or later, add both `recipeName` and `productLabel` role entries to the same `statusBindingFile` used for the four held-status roles. Each entry selects its own widget, read-only OPC UA identifier and text `expectedValue`. Quote a product label such as `"0007"`. The plan checks the one-way binding from a directly declared IEC `STRING` to the selected display on the startup page.
+
+Use the same `statusBindingFile` for `build_plan` and `build_execute`. Read `buildPlan.manifest.recipeDisplayBindings` for the saved checks and `nativeBuild.package.recipeDisplayBindings` for the compiled checks. Before using the HMI evidence, match the two roles and their bindings against `rucReview.recipeDisplayBindings`. [Verify the displayed text](arsim-hmi-smoke.md#verify-read-only-text-on-both-hmi-loads)
+
 ### Keep the workstation package review with the build
 
 With br-studio 0.90.0 or later, pass the same `environmentReport` in `build_plan` and `build_execute` that you used for the [saved-project simulation preflight](simulation-preflight.md#carry-the-workstation-package-review-into-the-saved-project). The plan rechecks the three saved selectors, installed builds and manifest hashes and includes the matched review and its receipt SHA-256 in `buildPlan.manifest.environmentReview`. With br-studio 0.136.0 or later, when the workstation response retains `reviewedRuntimeVersion`, the plan also checks the selected CPU against that release before dispatch.

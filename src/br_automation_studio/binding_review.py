@@ -22,6 +22,9 @@ VISUALIZATION = "{http://www.br-automation.com/iat2015/visualizationDefinition/v
 XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
 NAMESPACE = "urn:B&R/pv/"
 BINDING_FIELDS = ("visualizationId", "contentId", "widgetId", "stringIdentifier")
+HELD_STATUS_ROLES = ("requestId", "shuttleId", "phase", "releaseTotal")
+RECIPE_DISPLAY_ROLES = ("recipeName", "productLabel")
+STATUS_BINDING_GROUPS = (("heldStatusBindings", HELD_STATUS_ROLES), ("recipeDisplayBindings", RECIPE_DISPLAY_ROLES))
 TASK_VARIABLE = re.compile(r"::([a-zA-Z_][a-zA-Z0-9_]*):([a-zA-Z_][a-zA-Z0-9_]*)")
 VAR_BLOCK = re.compile(r"^[ \t]*VAR(?:[ \t]+(?:CONSTANT|RETAIN|NON_RETAIN))?[ \t]*\n"
                        r"(.*?)^[ \t]*END_VAR[ \t]*;?[ \t]*$", re.I | re.M | re.S)
@@ -463,8 +466,9 @@ def verify_packaged_hmi_bindings(bundle, project_root, manifest):
     source = SavedFiles(project_root)
     archive = Archive(bundle, SavedFiles(project_root))
     evidence = {"heartbeatBinding": verify_packaged_binding(archive, source, manifest, manifest["heartbeatBinding"])}
-    if status := manifest.get("heldStatusBindings"):
-        evidence["heldStatusBindings"] = {
-            role: verify_packaged_binding(archive, source, manifest, binding) for role, binding in status.items()
-        }
+    for key, _ in STATUS_BINDING_GROUPS:
+        if selected := manifest.get(key):
+            evidence[key] = {
+                role: verify_packaged_binding(archive, source, manifest, binding) for role, binding in selected.items()
+            }
     return evidence

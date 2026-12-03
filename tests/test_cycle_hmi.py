@@ -94,7 +94,21 @@ class CycleHmiTest(unittest.TestCase):
                          "bindingReview": {"stringIdentifier": "::Station:ProductLabel", "state": "matched"}})
         self.assertEqual(self.check()["status"]["requestId"]["value"], 13)
 
+        recipe = rows[-1]
+        recipe["role"] = "recipeName"
+        product = {"role": "productLabel", "expectedValue": "0007", "archive": self.ruc["archive"],
+                   "bindingReview": deepcopy(recipe["bindingReview"]) | {"stringIdentifier": "::Station:ProductCode"}}
+        rows.append(product)
+        for row in (recipe, product):
+            row["bindingReview"].update(visualizationId="Panel", contentId="Overview", widgetId=row["role"],
+                                        domId=f"Overview_{row['role']}", compiled={"dataType": "i=12"})
+        self.ruc["recipeDisplayBindings"] = {row["role"]: deepcopy(row["bindingReview"]) for row in (recipe, product)}
+        self.document["result"]["rucReview"] = deepcopy(self.ruc)
+        self.assertEqual(self.check()["status"]["requestId"]["value"], 13)
+
         for target, field, replacement in (
+            (recipe, "role", "productLabel"),
+            (product["bindingReview"], "widgetId", "AlternateProduct"),
             (self.document["result"]["rucReview"], "heldStatusBindings", {}),
             (heartbeat, "widgetId", "Alternate"),
             (rows[0], "role", rows[1]["role"]),

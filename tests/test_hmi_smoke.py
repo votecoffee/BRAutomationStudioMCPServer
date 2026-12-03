@@ -57,6 +57,18 @@ class HmiSmokeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "held-status roles must use the bindings pinned"):
             probe.prepare(review | {"heartbeatBinding": heartbeat, "heldStatusBindings": pins}, {}, {})
 
+    def test_pinned_recipe_display_roles_reject_a_swap_before_start(self):
+        review = {"jobId": "job-1", "planSha256": "plan-1", "archive": {"sha256": "package"}}
+        heartbeat = BindingTarget("Panel", "Main", "Heartbeat", "::Pulse:Count").receipt()
+        recipe = BindingTarget("Panel", "Main", "RecipeName", "::Pulse:RecipeName").receipt()
+        product = BindingTarget("Panel", "Main", "ProductLabel", "::Pulse:ProductLabel").receipt()
+        selected = ({"role": "recipeName", "bindingReview": product},
+                    {"role": "productLabel", "bindingReview": recipe})
+        probe = HmiProbe({"rucReview": review, "bindingReview": heartbeat}, None, 20, selected)
+        pins = {"recipeName": recipe, "productLabel": product}
+        with self.assertRaisesRegex(ValueError, "recipe-display roles must use the bindings pinned"):
+            probe.prepare(review | {"heartbeatBinding": heartbeat, "recipeDisplayBindings": pins}, {}, {})
+
     def test_status_smoke_keeps_an_explicit_role_with_its_reviewed_binding(self):
         target = BindingTarget("Default", "Main", "Heartbeat", "::Status:Heartbeat")
         first = {"widgetId": "Request", "stringIdentifier": "::Status:Request", "expectedValue": 7, "role": "requestId"}
@@ -89,6 +101,14 @@ class HmiSmokeTest(unittest.TestCase):
               self.assertRaisesRegex(ValueError, "Held-status roles need integer")):
             read_status_bindings(None, target)
         document["bindings"][0] = first
+        document["bindings"][1] = extra | {"role": "productLabel"}
+        with patch("br_automation_studio.hmi_smoke.read_json", return_value=document):
+            named = read_status_bindings(None, target)
+        self.assertEqual((named[1].role, named[1].expected), ("productLabel", "0007"))
+        document["bindings"][1]["expectedValue"] = 7
+        with (patch("br_automation_studio.hmi_smoke.read_json", return_value=document),
+              self.assertRaisesRegex(ValueError, "Recipe-display roles need text")):
+            read_status_bindings(None, target)
 
         for rejected in ("requestId", "station", None):
             with self.subTest(role=rejected):

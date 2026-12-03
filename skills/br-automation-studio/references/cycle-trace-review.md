@@ -80,7 +80,7 @@ Read `cycleTraceReview.recipeContinuityReview` for the unique PLC scan count, in
 
 ### Match the recipe and product label shown in the HMI
 
-With br-studio 0.150.0 or later, set `requireHmiRecipeDisplay` with `recipeReadback` and `hmiStatusReport`. The option also requires continuous PLC recipe evidence through the same-session reopen. In the cycle descriptor, select the two distinct read-only String sources by their OPC UA identifiers.
+With br-studio 0.150.0 or later, set `requireHmiRecipeDisplay` with `recipeReadback` and `hmiStatusReport`. The option also requires continuous PLC recipe evidence through the same-session reopen. In the cycle descriptor, select the two distinct read-only String sources by their OPC UA identifiers. When the build pins the recipe display roles, use those same identifiers and role labels in the HMI request and descriptor. [Pin the recipe display bindings](native-build.md#pin-the-recipe-display-bindings)
 
 ```json
 {
