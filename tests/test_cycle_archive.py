@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from br_automation_studio.cycle_archive import cycle_archive_create, cycle_archive_review
-from br_automation_studio.native_build import write_json
+from br_automation_studio.native_build import identity, write_json
 
 
 class CycleArchiveTest(unittest.TestCase):
@@ -56,29 +56,7 @@ class CycleArchiveTest(unittest.TestCase):
     def test_expected_inventory_rejects_a_byte_change_before_either_replay(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for directory in ("project", "job", "evidence"):
-                (root / directory).mkdir()
-            for name in ("project/Cell.apj", "evidence/trace.json", "source.lpj", "readback.json",
-                         "job/package.zip", "evidence/scan-capture.csv"):
-                (root / name).write_bytes(b"fixture\n")
-            checked_file = {"bytes": 8, "sha256": sha256(b"fixture\n").hexdigest()}
-            write_json(root / "job/plan.json", {"manifest": {}})
-            write_json(root / "job/job.json", {"package": dict(checked_file, path="package.zip")})
-            write_json(root / "evidence/session.json", {})
-            write_json(root / "evidence/status.json", {"result": {"arsimSmoke": {
-                "hmi": {"scanCapture": checked_file, "browser": {}},
-            }}})
-            cycle = root / "cycle-request.json"
-            write_json(cycle, {"operation": "cycle_trace_review", "arguments": {
-                "project": "project/Cell.apj", "jobDirectory": "job", "trace": "evidence/trace.json",
-                "hmiStatusReport": "evidence/status.json", "launchPadProject": "source.lpj",
-                "launchPadReadback": "readback.json",
-            }})
-            matched = {"state": "matched"}
-            replay = Mock(return_value={"status": "complete", "result": {
-                "diagnostics": [], "cycleTraceReview": matched, "cycleHmiReview": matched,
-                "heldStatusScanReview": matched,
-            }})
+            cycle, replay = replay_fixture(root)
             baseline = cycle_archive_review(cycle, replay)["cycleArchiveReview"]["inventorySha256"]
             self.assertEqual(replay.call_count, 2)
             good = cycle_archive_review(cycle, replay, expected_inventory_sha256=baseline)
@@ -91,3 +69,92 @@ class CycleArchiveTest(unittest.TestCase):
             self.assertEqual(report["cycleArchiveReview"]["inventoryExpectation"]["state"], "mismatched")
             self.assertEqual(report["cycleArchiveReview"]["replays"], {})
             replay.assert_not_called()
+
+    def test_baseline_identifies_added_and_changed_replay_inputs(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cycle, replay = replay_fixture(root)
+            baseline = write_baseline(cycle, replay)
+            cycle.write_bytes(cycle.read_bytes() + b"\n")
+            (root / "project/added.st").write_bytes(b"fixture")
+            (root / "unrelated.txt").write_bytes(b"outside the replay inventory")
+
+            report = cycle_archive_review(cycle, replay, expected_inventory_file=baseline.name)
+
+            result = report["cycleArchiveReview"]
+            self.assertEqual(result["inventoryDifference"], {
+                "added": ["project/added.st"], "missing": [], "changed": [cycle.name],
+            })
+            self.assertEqual(result["replays"], {})
+            self.assertEqual(report["diagnostics"][0]["code"], "cycle_archive_inventory_mismatch")
+            replay.assert_not_called()
+
+    def test_baseline_reports_exact_missing_and_damaged_files_after_incomplete_collection(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cycle, replay = replay_fixture(root)
+            baseline = write_baseline(cycle, replay)
+            (root / "project/Cell.apj").unlink()
+            (root / "evidence/scan-capture.csv").write_bytes(b"changed")
+
+            report = cycle_archive_review(cycle, replay, expected_inventory_file=baseline.name)
+
+            result = report["cycleArchiveReview"]
+            self.assertEqual(result["inventoryDifference"], {
+                "missing": ["project/Cell.apj"], "changed": ["evidence/scan-capture.csv"], "unreadable": [],
+            })
+            self.assertEqual(result["replays"], {})
+            self.assertEqual(result["inventoryExpectation"]["state"], "mismatched")
+            self.assertIsNone(result["inventoryExpectation"]["observedSha256"])
+            self.assertEqual([item["code"] for item in report["diagnostics"]],
+                             ["cycle_archive_inventory_mismatch", "cycle_archive_input"])
+            replay.assert_not_called()
+
+    def test_baseline_must_match_its_pinned_digest_and_use_internal_paths(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cycle, replay = replay_fixture(root)
+            baseline = write_baseline(cycle, replay)
+            report = cycle_archive_review(cycle, replay, expected_inventory_file=baseline.name,
+                                          expected_inventory_sha256="0" * 64)
+            self.assertIn("differs from expectedInventorySha256", report["diagnostics"][0]["message"])
+            row = {"path": "../outside.json", "sha256": "0" * 64, "bytes": 0}
+            write_json(baseline, {"schemaVersion": 1, "inventorySha256": identity([row]), "files": [row]})
+            report = cycle_archive_review(cycle, replay, expected_inventory_file=baseline.name)
+            self.assertIn("Invalid archive inventory entry", report["diagnostics"][0]["message"])
+            replay.assert_not_called()
+
+
+def replay_fixture(root):
+    for directory in ("project", "job", "evidence"):
+        (root / directory).mkdir()
+    for name in ("project/Cell.apj", "evidence/trace.json", "source.lpj", "readback.json",
+                 "job/package.zip", "evidence/scan-capture.csv"):
+        (root / name).write_bytes(b"fixture\n")
+    checked_file = {"bytes": 8, "sha256": sha256(b"fixture\n").hexdigest()}
+    write_json(root / "job/plan.json", {"manifest": {}})
+    write_json(root / "job/job.json", {"package": dict(checked_file, path="package.zip")})
+    write_json(root / "evidence/session.json", {})
+    write_json(root / "evidence/status.json", {"result": {"arsimSmoke": {
+        "hmi": {"scanCapture": checked_file, "browser": {}},
+    }}})
+    cycle = root / "cycle-request.json"
+    write_json(cycle, {"operation": "cycle_trace_review", "arguments": {
+        "project": "project/Cell.apj", "jobDirectory": "job", "trace": "evidence/trace.json",
+        "hmiStatusReport": "evidence/status.json", "launchPadProject": "source.lpj",
+        "launchPadReadback": "readback.json",
+    }})
+    matched = {"state": "matched"}
+    replay = Mock(return_value={"status": "complete", "result": {
+        "diagnostics": [], "cycleTraceReview": matched, "cycleHmiReview": matched,
+        "heldStatusScanReview": matched,
+    }})
+    return cycle, replay
+
+
+def write_baseline(cycle, replay):
+    baseline = cycle.parent / "archive-inventory.json"
+    result = cycle_archive_review(cycle, replay)["cycleArchiveReview"]
+    write_json(baseline, {"schemaVersion": 1, "inventorySha256": result["inventorySha256"], "files": result["files"]})
+    replay.reset_mock()
+    return baseline

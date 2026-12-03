@@ -211,7 +211,7 @@ With br-studio 0.131.0 or later, use the completed run's saved cycle request as 
 }
 ```
 
-Run the request with `br-studio run --request <archive-create-request.json>`. The command copies the saved source, build and capture inputs, preserves the recorded evidence bytes, and writes `cycle-review-request.json` with relative paths. It verifies both offline replays and reports the inventory SHA-256. With br-studio 0.132.0 or later, a successful creation records that hash as `expectedInventorySha256` in the generated `archive-request.json`. Use that request when replaying the copied directory elsewhere.
+Run the request with `br-studio run --request <archive-create-request.json>`. The command copies the saved source, build and capture inputs, preserves the recorded evidence bytes, and writes `cycle-review-request.json` with relative paths. It verifies both offline replays and reports the inventory SHA-256. With br-studio 0.132.0 or later, a successful creation records that hash as `expectedInventorySha256` in the generated `archive-request.json`. With br-studio 0.133.0 or later, successful creation also writes `archive-inventory.json` and selects it with `expectedInventoryFile`. Move both files with the archive and use the generated request for offline replay.
 
 The destination must be unused. A stopped copy can leave files in the new directory for diagnosis. Check `cycleArchiveCreate` for the destination and `cycleArchiveReview.state` for the result before using the handoff. [Verify the portable archive](#verify-the-portable-archive)
 
@@ -279,7 +279,9 @@ With br-studio 0.130.0 or later, save this request beside `cycle-review-request.
 
 Run it offline with `br-studio run --request <archive-request.json>`. Use relative paths inside the archive for the cycle request's project, job, route and capture inputs. The operation inventories each replay input by relative path, size and SHA-256. It checks the retained session and scan, preserves the cycle request's selected engineering checks, and derives the held-status replay from that cycle's descriptor. The report includes both outcomes and a location-independent inventory SHA-256 when both match. Keep the builder log separately with the native job for build troubleshooting.
 
-To verify a received archive against a recorded handoff, set `expectedInventorySha256` in the archive review request to the inventory SHA-256 from that handoff. Br-studio compares it before running either replay. If it differs, compare the returned relative-path inventory with the original report to locate the changed inputs. Keep the generated archive request and its reported digest with the handoff record.
+To verify a received archive against a recorded handoff, set `expectedInventorySha256` in the archive review request to the inventory SHA-256 from that handoff. Br-studio compares it before running either replay. Keep the generated archive request and its reported digest with the handoff record.
+
+With br-studio 0.133.0 or later, `expectedInventoryFile` selects the saved per-file inventory relative to the archive root. When the read set differs, `inventoryDifference` lists the added, missing and changed replay paths. If a missing or damaged input interrupts collection, the review can still identify missing, changed and unreadable files from the saved inventory. In that case it cannot report additions or compute a complete observed SHA-256. Existing requests with just the digest continue to verify it.
 
 ## Read the handoff
 

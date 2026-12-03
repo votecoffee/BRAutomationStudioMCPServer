@@ -14,6 +14,7 @@ from .runtime_capture import CAPTURE_COPY
 from .station_trace import TRACE_LIMIT
 
 REQUEST_LIMIT = 1024 * 1024
+INVENTORY_FILE = "archive-inventory.json"
 PATH_ARGUMENTS = ("project", "jobDirectory", "trace", "hmiStatusReport", "launchPadProject", "launchPadReadback",
                   "nameMap", "scanCsv", "hmiEnvironmentReport", "hmiLayoutSvgReport")
 ARCHIVE_ERRORS = (AttributeError, KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError)
@@ -92,14 +93,66 @@ def read_cycle_request(path):
     return request
 
 
-def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=None):
+def read_expected_inventory(inventory, filename, expected_digest):
+    document = read_json(inventory.root / inventory.path(filename), RECEIPT_LIMIT)
+    if (not isinstance(document, dict) or type(document.get("schemaVersion")) is not int
+            or document["schemaVersion"] != 1 or not isinstance(document.get("files"), list)):
+        raise ValueError("Expected a schema-version-1 archive inventory")
+    files = {}
+    for row in document["files"]:
+        if not isinstance(row, dict) or row.keys() != {"path", "sha256", "bytes"}:
+            raise ValueError("Invalid archive inventory entry")
+        name, digest, size = row["path"], row["sha256"], row["bytes"]
+        if (not isinstance(name, str) or any(part in ("", ".", "..") for part in name.split("/"))
+                or any(char in name for char in ("\\", ":", "\x00")) or name in files
+                or not isinstance(digest, str) or not DIGEST.fullmatch(digest)
+                or type(size) is not int or size < 0):
+            raise ValueError(f"Invalid archive inventory entry for {name!r}")
+        files[name] = row
+    digest = identity(document["files"])
+    if list(files) != sorted(files) or digest != document.get("inventorySha256"):
+        raise ValueError("The archive inventory file differs from its recorded SHA-256 or file order")
+    if expected_digest is not None and digest != expected_digest:
+        raise ValueError("The archive inventory file differs from expectedInventorySha256")
+    return digest, files
+
+
+def audit_expected_files(root, expected):
+    # A failed collection can leave most replay inputs unexamined. Check the baseline
+    # paths directly so a partial read set cannot imply that unexamined files are missing.
+    inventory = ArchiveInventory(root)
+    differences = {"missing": [], "changed": [], "unreadable": []}
+    for name, entry in expected.items():
+        try:
+            inventory.collect(name)
+        except (OSError, ValueError) as error:
+            kind = ("missing" if isinstance(error, FileNotFoundError)
+                    or isinstance(error.__cause__, FileNotFoundError) else "unreadable")
+            differences[kind].append(name)
+        else:
+            if inventory.files[name] != entry:
+                differences["changed"].append(name)
+    return differences
+
+
+def report_inventory_mismatch(report, request_name):
+    report["diagnostics"].append({"severity": "error", "scope": "cycle_archive",
+                                  "code": "cycle_archive_inventory_mismatch", "path": request_name,
+                                  "message": "The archive inventory differs from its reviewed SHA-256"})
+
+
+def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=None, expected_inventory_file=None):
     root = cycle_request.parent.resolve()
     inventory = ArchiveInventory(root)
     result = {"state": "issues", "root": str(root), "files": [], "replays": {}}
     report = {"cycleArchiveReview": result, "diagnostics": [], "evidence": "saved_archive_inventory"}
+    expected_files = digest = None
     try:
         if expected_inventory_sha256 is not None and not DIGEST.fullmatch(expected_inventory_sha256):
             raise ValueError("expectedInventorySha256 must be a SHA-256 with 64 lowercase hex characters")
+        if expected_inventory_file is not None:
+            expected_inventory_sha256, expected_files = read_expected_inventory(
+                inventory, expected_inventory_file, expected_inventory_sha256)
         request = read_cycle_request(inventory.collect(cycle_request.name))
         args = request["arguments"]
         paths = {}
@@ -126,9 +179,15 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
             result["inventoryExpectation"] = {"state": "matched" if matched else "mismatched",
                                               "expectedSha256": expected_inventory_sha256, "observedSha256": digest}
             if not matched:
-                report["diagnostics"].append({"severity": "error", "scope": "cycle_archive",
-                                              "code": "cycle_archive_inventory_mismatch", "path": cycle_request.name,
-                                              "message": "The archive inventory differs from its reviewed SHA-256"})
+                if expected_files is not None:
+                    observed, expected = inventory.files, expected_files
+                    result["inventoryDifference"] = {
+                        "added": sorted(observed.keys() - expected.keys()),
+                        "missing": sorted(expected.keys() - observed.keys()),
+                        "changed": sorted(name for name in observed.keys() & expected.keys()
+                                          if observed[name] != expected[name]),
+                    }
+                report_inventory_mismatch(report, cycle_request.name)
                 return report
         responses = {
             "cycle": execute(request | {"arguments": cycle_args}, root),
@@ -150,6 +209,15 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                       sessionId=smoke.get("sessionId"), holdWindow=hold.get("window"))
     except ARCHIVE_ERRORS as error:
         result["files"] = inventory.entries()
+        if digest is None and expected_files is not None:
+            difference = audit_expected_files(root, expected_files)
+            if any(difference.values()):
+                result["inventoryDifference"] = difference
+            mismatched = bool(difference["missing"] or difference["changed"])
+            result["inventoryExpectation"] = {"state": "mismatched" if mismatched else "unverified",
+                                              "expectedSha256": expected_inventory_sha256, "observedSha256": None}
+            if mismatched:
+                report_inventory_mismatch(report, cycle_request.name)
         report["diagnostics"].append({"severity": "error", "scope": "cycle_archive", "code": "cycle_archive_input",
                                       "path": cycle_request.name, "message": str(error)})
     if result["state"] == "matched":
@@ -233,7 +301,12 @@ def cycle_archive_create(cycle_request, destination, execute):
         report = cycle_archive_review(cycle, execute)
         replay_args = {"cycleRequest": cycle.name}
         if digest := report["cycleArchiveReview"].get("inventorySha256"):
-            replay_args["expectedInventorySha256"] = digest
+            baseline = destination / INVENTORY_FILE
+            write_json(baseline, {"schemaVersion": 1, "inventorySha256": digest,
+                                  "files": report["cycleArchiveReview"]["files"]})
+            if baseline.stat().st_size > RECEIPT_LIMIT:
+                raise ValueError(f"Archive inventory file exceeds {RECEIPT_LIMIT} bytes")
+            replay_args.update(expectedInventorySha256=digest, expectedInventoryFile=baseline.name)
         replay = destination / "archive-request.json"
         write_json(replay, {"schemaVersion": 1, "workspace": request["workspace"], "operation": "cycle_archive_review",
                             "arguments": replay_args})

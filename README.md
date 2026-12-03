@@ -164,7 +164,7 @@ Use `held_status_scan_review` to match a held-only CSV or the hold selected by a
 
 Combine viewport, label and one-way mapping line checks, widget bundle, SVG capture and direct OPC UA readback in one request. Use `hmiReport` in the SVG review to verify the captures against the panel session and build. [Panel layout rehearsal](skills/br-automation-studio/references/arsim-panel-layout.md)
 
-Use the one-shuttle rehearsal runbook to verify the retained session receipt, scan capture, HMI reopen and generated SVGs. Use `cycle_archive_create` to assemble a portable copy and record its inventory SHA-256 in the replay request. Use `cycle_archive_review` to verify that inventory and replay the cycle and held-status checks offline. [Create the portable archive](skills/br-automation-studio/references/inspection-cycle-rehearsal.md#create-the-portable-archive)
+Use the one-shuttle rehearsal runbook to verify the retained session receipt, scan capture, HMI reopen and generated SVGs. Use `cycle_archive_create` to assemble a portable copy with a pinned file inventory. Use `cycle_archive_review` to identify file differences and verify the inventory before replaying the cycle and held-status checks offline. [Create the portable archive](skills/br-automation-studio/references/inspection-cycle-rehearsal.md#create-the-portable-archive)
 
 ## Chat workflow
 
