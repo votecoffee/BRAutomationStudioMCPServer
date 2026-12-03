@@ -9,6 +9,7 @@ from .arsim_smoke import arsim_smoke
 from .assembly_io import assembly_io_review
 from .binding_review import BindingTarget, review_saved_binding
 from .browser_smoke import ChromeProbe
+from .cycle_archive import cycle_archive_review
 from .cycle_trace import RELEASE_TOTAL_EVENTS, cycle_trace_review
 from .held_status_scan import held_status_scan_review
 from .hmi_smoke import HELD_STATUS_ROLES, arsim_hmi_smoke, read_status_bindings
@@ -1126,10 +1127,21 @@ HELD_STATUS_SCAN_REVIEW = Operation(
     required=(*RUC_REVIEW.required, "hmiStatusReport"),
     handler=run_held_status_scan_review,
 )
+CYCLE_ARCHIVE_REVIEW = Operation(
+    name="cycle_archive_review",
+    summary="Inventory a portable inspection-cycle archive and verify its offline cycle and hold replay.",
+    arguments={
+        "cycleRequest": {"type": "string", "minLength": 1,
+                         "description": "Saved cycle_trace_review JSON request at the archive root."},
+    },
+    required=("cycleRequest",),
+    handler=lambda arguments, directory: cycle_archive_review(directory / arguments["cycleRequest"], execute),
+)
 OPERATIONS = {item.name: item for item in (
     PROJECT_INSPECT, WIDGET_PACKAGE_REVIEW, BUILD_PREFLIGHT, MOTION_INTERFACE_REVIEW, SIMULATION_ENVIRONMENT, SIMULATION_PREFLIGHT, BUILD_PLAN, BUILD_EXECUTE, RUC_REVIEW,
     ASSEMBLY_IO_REVIEW, SAVED_BINDING_REVIEW, SAVED_ASSEMBLY_WIDGET_REVIEW, LAYOUT_DEVICE_REVIEW, LAYOUT_SVG_REVIEW,
     LAUNCHPAD_ROUTE_REVIEW, LAUNCHPAD_EXPORT_REVIEW, LAUNCHPAD_STATION_REVIEW, STATION_TRACE_REVIEW, CYCLE_TRACE_REVIEW,
+    CYCLE_ARCHIVE_REVIEW,
     LAUNCHPAD_RECOVERY_REVIEW, LAUNCHPAD_MOTION_REVIEW,
     LAUNCHPAD_GEOMETRY_REVIEW, LAUNCHPAD_LAYOUT_REVIEW, LAUNCHPAD_FRAME_REVIEW, RUC_BINDING_REVIEW,
     ARSIM_SMOKE, ARSIM_BROWSER_SMOKE, ARSIM_OPCUA_SMOKE, ARSIM_HMI_SMOKE, ARSIM_STATUS_SMOKE, HELD_STATUS_SCAN_REVIEW,

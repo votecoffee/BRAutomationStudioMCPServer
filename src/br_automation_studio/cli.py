@@ -22,6 +22,15 @@ def markdown(response):
             return "—"
         return escape(str(value), quote=False).replace("\r", " ").replace("\n", " ").replace("|", "&#124;")
 
+    if archive := report.get("cycleArchiveReview"):
+        lines = ["# Portable inspection-cycle archive", "", f"- State **{text(archive['state'])}**",
+                 f"- Inputs inventoried {len(archive['files'])}"]
+        for name, state in archive["replays"].items():
+            lines.append(f"- {text(name.title())} replay {text(state)}")
+        if digest := archive.get("inventorySha256"):
+            lines.append(f"- Inventory SHA-256 {digest}")
+        lines.extend(markdown_diagnostics(report["diagnostics"], text))
+        return "\n".join(lines)
     if "rucReview" in report:
         return markdown_ruc(response, text)
     if "simulationEnvironment" in report:

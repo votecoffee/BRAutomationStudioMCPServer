@@ -244,6 +244,21 @@ br-studio run --request ./hold-review-request.json |
 
 The AS4.12 synthetic rehearsal replayed both requests and the full cycle profile in an offline review from a separate copy of the evidence. The retained capture still matched the same HMI session and 150 held scans. Separate control copies omitted `session.json`, omitted the scan CSV, or changed one SVG. Each produced its corresponding receipt or asset diagnostic.
 
+### Verify the portable archive
+
+With br-studio 0.130.0 or later, save this request beside `cycle-review-request.json` in the copied archive.
+
+```json
+{
+  "schemaVersion": 1,
+  "workspace": "inspection-cycle",
+  "operation": "cycle_archive_review",
+  "arguments": {"cycleRequest": "cycle-review-request.json"}
+}
+```
+
+Run it offline with `br-studio run --request <archive-request.json>`. Use relative paths inside the archive for the cycle request's project, job, route and capture inputs. The operation inventories each replay input by relative path, size and SHA-256. It checks the retained session and scan, preserves the cycle request's selected engineering checks, and derives the held-status replay from that cycle's descriptor. The report includes both outcomes and a location-independent inventory SHA-256 when both match. Keep the builder log separately with the native job for build troubleshooting.
+
 ## Read the handoff
 
 | Receipt | Fields to record |
