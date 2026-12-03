@@ -1669,6 +1669,59 @@ class BuildPreflightTests(unittest.TestCase):
 
     @patch("br_automation_studio.simulation_preflight.installed_product",
            return_value={"stateCode": 5, "version": "1.25.53"})
+    def test_staged_manifest_handoff_checks_installed_bytes_and_gates_saved_review(self, msi):
+        self.prepare_simulation()
+        paths = {name: self.studio / PACKAGES / name / selector / "ApplicationSettings/TP.cfg"
+                 for name, selector in (("mapp6D", "2.7.0"), ("mappMotion", "5.29.1"), ("mappView", "5.24.5"))}
+        arguments = {"targetMapp6D": "2.7", "studioVersion": "4.12.10.39", "runtimeVersion": "J4.93"}
+        for name, manifest in paths.items():
+            staged = self.root / "staged" / name / "TP.cfg"
+            staged.parent.mkdir(parents=True)
+            shutil.copyfile(manifest, staged)
+            arguments[f"{name}Manifest"] = str(staged.relative_to(self.root))
+        staged_report = self.root / "manifest-review.json"
+        staged_response = execute({"schemaVersion": 1, "workspace": "preflight",
+                                   "operation": "simulation_manifest_review", "arguments": arguments}, self.root)
+        self.assertEqual(staged_response["status"], "complete")
+        self.put(staged_report, json.dumps(staged_response))
+        workstation_arguments = {"studioRoot": "Install/AS412", "targetMapp6D": "2.7",
+                                 "manifestReport": staged_report.name}
+        workstation_request = {"schemaVersion": 1, "workspace": "preflight",
+                               "operation": "simulation_environment", "arguments": workstation_arguments}
+        workstation_report = self.root / "workstation.json"
+
+        matched = execute(workstation_request, self.root)
+        selection = matched["result"]["simulationEnvironment"]["packageSelection"]
+        handoff = selection["stagedManifestReview"]
+        self.assertEqual(matched["status"], "complete", matched["result"]["diagnostics"])
+        self.assertEqual(handoff["state"], "matched")
+        self.assertEqual(handoff["receipt"]["sha256"], sha256(staged_report.read_bytes()).hexdigest())
+        self.assertEqual({name for name, row in handoff["packages"].items() if row["matched"]}, set(paths))
+        self.assertIn("### Staged manifest comparison", markdown(matched))
+        self.put(workstation_report, json.dumps(matched))
+        self.assertEqual(self.simulation(environmentReport=workstation_report.name)["status"], "complete")
+
+        motion = paths["mappMotion"]
+        motion.write_bytes(motion.read_bytes() + b"\n")
+        mismatched = execute(workstation_request, self.root)
+        selection = mismatched["result"]["simulationEnvironment"]["packageSelection"]
+        self.assertEqual(selection["state"], "blocked")
+        self.assertTrue(selection["packages"]["mappMotion"]["verified"])
+        handoff = selection["stagedManifestReview"]
+        self.assertEqual(handoff["state"], "mismatched")
+        self.assertEqual([name for name, row in handoff["packages"].items() if not row["matched"]], ["mappMotion"])
+        self.put(workstation_report, json.dumps(mismatched))
+        review = self.simulation(environmentReport=workstation_report.name)["result"]["simulationPreflight"]
+        self.assertEqual(review["environmentReview"]["state"], "unverified")
+
+        staged_response["result"]["simulationManifestReview"]["targetMapp6D"] = "2.4"
+        self.put(staged_report, json.dumps(staged_response))
+        wrong_family = execute(workstation_request, self.root)
+        self.assertEqual(wrong_family["status"], "issues")
+        self.assertEqual(wrong_family["result"]["diagnostics"][0]["code"], "simulation_manifest_report_unverified")
+
+    @patch("br_automation_studio.simulation_preflight.installed_product",
+           return_value={"stateCode": 5, "version": "1.25.53"})
     def test_simulation_checks_exact_catalog_and_fingerprints_export(self, msi):
         export = self.prepare_simulation()
         response = self.simulation()

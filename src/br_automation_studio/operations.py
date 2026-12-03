@@ -156,7 +156,8 @@ def run_simulation_environment(arguments, request_directory):
     return simulation_environment(request_directory / arguments["studioRoot"], arguments["targetMapp6D"],
                                   request_directory / media if media is not None else None,
                                   companion_media=simulation_companion_media(arguments, request_directory),
-                                  package_selectors=selectors or None)
+                                  package_selectors=selectors or None,
+                                  manifest_report=report_path(arguments, request_directory, "manifestReport"))
 
 
 def report_path(arguments, request_directory, key):
@@ -694,6 +695,8 @@ SIMULATION_ENVIRONMENT = Operation(
     summary="Check installed AS4 packages, a proposed package selection, and simulator media and registration.",
     arguments={
         **SIMULATION_ARGUMENTS,
+        "manifestReport": {"type": "string", "minLength": 1,
+                           "description": "Optional simulation_manifest_review response to match against the catalog."},
         **{f"{name}Selector": {"type": "string", "minLength": 3,
                                "description": f"Exact proposed {name} selector. Supply all three selectors together."}
            for name in SIMULATION_PACKAGES},

@@ -48,6 +48,14 @@ Read `simulationEnvironment.packageSelection`. Each proposed selector needs a ve
 
 The check compares manifest bounds with the installed Automation Studio version and the proposed package selectors. A rule from a verified manifest can still identify a conflict with a proposed selector that is missing from the installation. `deferred` marks rules for Automation Runtime or other selections that need project context. After saving the project, use `simulation_preflight` to verify the actual selectors and selected CPU's Runtime.
 
+## Match the installed catalog to the staged review
+
+With br-studio 0.135.0 or later, add `manifestReport` to the `simulation_environment` request and point it to a completed `simulation_manifest_review` JSON response. The path is relative to the request directory. Br-studio uses the reviewed selectors when the request omits the three explicit selector fields. [Review package media](as4-package-media.md#compare-the-three-manifests-before-installation)
+
+Read `simulationEnvironment.packageSelection.stagedManifestReview` for the receipt SHA-256, reviewed and observed Studio builds, selectors, package builds and manifest hashes. A different selector, build or manifest SHA-256 blocks the package selection. A missing, incomplete or wrong-family review also blocks it.
+
+Save both JSON responses for the handoff. When `packageSelection.state` is `inputs_present`, carry the workstation response into the saved project. The workstation's simulator registration and the saved CPU's Runtime have their own checks. [Carry the workstation package review into the saved project](#carry-the-workstation-package-review-into-the-saved-project)
+
 ## Verify the 2.7 companion ZIPs
 
 With br-studio 0.48.0 or later, either simulation operation accepts these optional paths alongside `simulatorZip`.

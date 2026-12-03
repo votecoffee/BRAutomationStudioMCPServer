@@ -352,7 +352,71 @@ def simulation_manifest_review(manifests, family, studio_version, runtime_versio
     }
 
 
-def simulation_environment(studio, family, simulator_zip=None, *, companion_media=None, package_selectors=None):
+def reviewed_manifests(document, family):
+    if (not isinstance(document, dict) or type(document.get("schemaVersion")) is not int
+            or document["schemaVersion"] != 1 or document.get("operation") != "simulation_manifest_review"):
+        raise ValueError("Select a schemaVersion 1 simulation_manifest_review JSON response")
+    result = document["result"]
+    review = result["simulationManifestReview"]
+    if (document["status"] != "complete" or review["state"] != "inputs_present"
+            or result["evidence"] != "staged_technology_package_manifests"
+            or not isinstance(result["diagnostics"], list)
+            or any(item["severity"] != "info" for item in result["diagnostics"])):
+        raise ValueError("The staged manifest report must have completed the applicable package checks")
+    if review["targetMapp6D"] != family:
+        raise ValueError(f"The staged manifest report must cover the requested mapp 6D {family} family")
+    studio = review["studioVersion"]
+    if not isinstance(studio, str) or not STUDIO_VERSION.fullmatch(f"AS{studio}"):
+        raise ValueError("The staged manifest report must identify the proposed AS4 build")
+    packages = {}
+    for name in SIMULATION_PACKAGES:
+        row = review["packages"][name]
+        selector, build, digest = row["selector"], row["internalVersion"], row["manifestSha256"]
+        if (row["internalName"] != name or any(not isinstance(version, str) or numeric_version(version) is None
+                                               for version in (selector, build))
+                or not isinstance(digest, str) or not SHA256.fullmatch(digest)):
+            raise ValueError(f"The staged manifest report lacks a verified selector, build or SHA-256 for {name}")
+        packages[name] = {"selector": selector, "internalVersion": build, "manifestSha256": digest}
+    return studio, packages
+
+
+def check_staged_package_selection(reader, path, family, version, installed, proposed):
+    staged = {"state": "unverified", "receipt": None}
+    try:
+        document, staged["receipt"] = json_snapshot(path, ENVIRONMENT_REPORT_LIMIT)
+        reviewed_studio, packages = reviewed_manifests(document, family)
+    except (AttributeError, KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError) as error:
+        reader.issue("error", "simulation_manifest_report_unverified", path,
+                     f"Could not verify the staged package report. {error}")
+        selection = (check_package_selection(reader, version, installed, proposed) if proposed is not None
+                     else {"packages": {}, "constraints": []})
+    else:
+        selectors = {name: row["selector"] for name, row in packages.items()}
+        selection = check_package_selection(reader, version, installed, proposed if proposed is not None else selectors)
+        studio_matches = reviewed_studio == version
+        if not studio_matches:
+            reader.issue("error", "simulation_manifest_studio_mismatch", path,
+                         f"Staged Automation Studio {reviewed_studio} differs from the installed build {version!r}")
+        checks = {}
+        for name, expected in packages.items():
+            package = selection["packages"][name]
+            actual = {"selector": package["selector"], "internalVersion": package["internalVersion"],
+                      "manifestSha256": reader.sources.get(package["manifest"])}
+            matched = package["verified"] and expected == actual
+            checks[name] = {"reviewed": expected, "observed": actual, "matched": matched}
+            if not matched:
+                reader.issue("error", "simulation_manifest_catalog_mismatch", Path(package["manifest"] or path),
+                             f"Installed {name} selector, build or manifest SHA-256 differs from the staged review")
+        staged.update(state="matched" if studio_matches and all(row["matched"] for row in checks.values()) else "mismatched",
+                      reviewedStudioVersion=reviewed_studio, observedStudioVersion=version, packages=checks)
+    if staged["state"] != "matched":
+        selection["state"] = "blocked"
+    selection["stagedManifestReview"] = staged
+    return selection
+
+
+def simulation_environment(studio, family, simulator_zip=None, *, companion_media=None, package_selectors=None,
+                           manifest_report=None):
     pair = simulator_pair(family)
     reader = SavedFiles(studio)
     builders, version = engine(reader)
@@ -369,8 +433,11 @@ def simulation_environment(studio, family, simulator_zip=None, *, companion_medi
             reader.issue("error", "simulation_companion_missing", PACKAGE_ROOT / name,
                          f"No identified AS4 {name} technology package{version_label} was found")
     selection = None
-    if package_selectors is not None:
-        selection = check_package_selection(reader, version, {"mapp6D": candidates, **companions}, package_selectors)
+    installed = {"mapp6D": candidates, **companions}
+    if manifest_report is not None:
+        selection = check_staged_package_selection(reader, manifest_report, family, version, installed, package_selectors)
+    elif package_selectors is not None:
+        selection = check_package_selection(reader, version, installed, package_selectors)
     simulator = check_simulator(reader, pair)
     archive = check_simulator_media(reader, pair, simulator_zip)
     media_checks = check_companion_media(reader, family, companion_media)
@@ -401,6 +468,8 @@ def reviewed_environment(document, family):
     selection = environment["packageSelection"]
     if selection["state"] != "inputs_present":
         raise ValueError("The workstation report must contain a verified proposed package selection")
+    if "stagedManifestReview" in selection and selection["stagedManifestReview"]["state"] != "matched":
+        raise ValueError("The workstation package selection must match its staged manifest review")
     studio = environment["studioVersion"]
     if not isinstance(studio, str) or within(studio, MINIMUM_STUDIO, None) is not True:
         raise ValueError("The workstation report must identify a supported Automation Studio build")

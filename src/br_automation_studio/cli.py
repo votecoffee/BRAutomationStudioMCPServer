@@ -521,6 +521,14 @@ def markdown_simulation_environment(response, text):
             lines.append(f"- {text(name)} {text(package['selector'])} · build {text(package['internalVersion'])}"
                          f" · catalog candidate verified {text(package['verified'])}")
         lines.extend(markdown_package_rules(selection["constraints"], text))
+        if staged := selection.get("stagedManifestReview"):
+            lines.extend(["", "### Staged manifest comparison", "", f"- State **{text(staged['state'])}**"])
+            if receipt := staged.get("receipt"):
+                lines.append(f"- Staged review SHA-256 {receipt['sha256']}")
+            for name, check in staged.get("packages", {}).items():
+                lines.append(f"- {text(name)} manifest match {text(check['matched'])}"
+                             f" · reviewed {check['reviewed']['manifestSha256']}"
+                             f" · installed {text(check['observed']['manifestSha256'])}")
     lines.extend(markdown_diagnostics(report["diagnostics"], text))
     return "\n".join(lines)
 
