@@ -46,6 +46,17 @@ class HmiSmokeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "heartbeat must use the binding pinned"):
             probe.prepare(review | {"heartbeatBinding": pin}, {}, {})
 
+    def test_runtime_held_status_rejects_a_swap_between_verified_bindings(self):
+        review = {"jobId": "job-1", "planSha256": "plan-1", "archive": {"sha256": "package"}}
+        heartbeat = BindingTarget("Default", "Main", "Heartbeat", "::Pulse:Count").receipt()
+        request = BindingTarget("Default", "Main", "Request", "::Pulse:Request").receipt()
+        phase = BindingTarget("Default", "Main", "Phase", "::Pulse:Phase").receipt()
+        selected = ({"role": "requestId", "bindingReview": phase}, {"role": "phase", "bindingReview": request})
+        probe = HmiProbe({"rucReview": review, "bindingReview": heartbeat}, None, 20, selected)
+        pins = {"requestId": request, "phase": phase}
+        with self.assertRaisesRegex(ValueError, "held-status roles must use the bindings pinned"):
+            probe.prepare(review | {"heartbeatBinding": heartbeat, "heldStatusBindings": pins}, {}, {})
+
     def test_status_smoke_keeps_an_explicit_role_with_its_reviewed_binding(self):
         target = BindingTarget("Default", "Main", "Heartbeat", "::Status:Heartbeat")
         first = {"widgetId": "Request", "stringIdentifier": "::Status:Request", "expectedValue": 7, "role": "requestId"}

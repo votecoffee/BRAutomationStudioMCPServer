@@ -419,12 +419,12 @@ def review_ruc(path, job_directory, binding=None, *, geometry_manager=None, incl
                 if "simulationPreflightReview" in manifest:
                     review["simulationPreflightReport"] = job["simulationPreflightReport"]
                 if "heartbeatBinding" in manifest:
-                    from .binding_review import verify_packaged_heartbeat_binding
+                    from .binding_review import verify_packaged_hmi_bindings
 
-                    heartbeat = verify_packaged_heartbeat_binding(package, path.parent, manifest)
-                    if heartbeat != job["package"].get("heartbeatBinding"):
-                        raise ValueError("The compiled heartbeat binding differs from the build receipt")
-                    review["heartbeatBinding"] = heartbeat
+                    bindings = verify_packaged_hmi_bindings(package, path.parent, manifest)
+                    if any(job["package"].get(field) != evidence for field, evidence in bindings.items()):
+                        raise ValueError("The compiled HMI bindings differ from the build receipt")
+                    review.update(bindings)
                 if pinned_layout_device:
                     layout_device = verify_packaged_layout_device(package)
                     if layout_device != job["package"].get("layoutDevice"):

@@ -413,45 +413,57 @@ def check_saved_binding_placement(source, target, review):
 
 
 def review_saved_binding(path, configuration, cpu, target, *, require_start_page=False):
-    if require_start_page:
-        target = replace(target, require_default=True)
     source = SavedFiles(path.parent)
     result = inspect_saved(source, Path(path.name), configuration, cpu)
+    result["savedBindingReview"] = check_saved_binding(source, result, target, require_start_page=require_start_page)
+    result["snapshot"] = source.snapshot()
+    return result
+
+
+def check_saved_binding(source, project, target, *, require_start_page=False):
+    if require_start_page:
+        target = replace(target, require_default=True)
     review = target.receipt()
     review.pop("compiled")
     review["state"] = "unverified"
     if require_start_page:
         review["startPagePlacement"] = {"state": "unverified"}
-    result["savedBindingReview"] = review
-    if result["selectedCpu"]:
-        selected = Path("Physical", result["selectedConfiguration"], result["selectedCpu"], "Cpu.pkg")
+    if project["selectedCpu"]:
+        selected = Path("Physical", project["selectedConfiguration"], project["selectedCpu"], "Cpu.pkg")
         try:
             target.check_saved(source, selected, review["saved"], *target.task_reference())
         except BindingProblem as error:
             review["state"] = "mismatched"
             source.issue("error", "saved_binding_mismatch", error.path, str(error))
         else:
-            check_saved_cpu_endpoint(source, result, selected, review["saved"], review)
+            check_saved_cpu_endpoint(source, project, selected, review["saved"], review)
             if require_start_page:
                 check_saved_binding_placement(source, target, review)
-    result["snapshot"] = source.snapshot()
-    return result
+    return review
 
 
-def verify_packaged_heartbeat_binding(bundle, project_root, manifest):
-    pinned = manifest["heartbeatBinding"]
+def verify_packaged_binding(archive, source, manifest, pinned):
     target = BindingTarget(*(pinned[field] for field in BINDING_FIELDS), require_default=True, verify_iec_type=True)
     report = target.receipt()
-    source = SavedFiles(project_root)
-    archive = Archive(bundle, SavedFiles(project_root))
     target.check(archive, source, manifest, report)
     problems = source.diagnostics + archive.diagnostics.diagnostics
     if problems:
         raise ValueError(problems[0]["message"])
     expected = {key: value for key, value in pinned["saved"].items() if key != "cpuOpcUa"}
     if report["state"] != "matched" or report["saved"] != expected:
-        raise ValueError("The saved heartbeat binding differs from the build plan")
+        raise ValueError(f"The saved binding for {report['domId']} differs from the build plan")
     hashes = {Path(row["path"]): row["sha256"] for row in manifest["inputs"]["files"]}
     if any(hashes.get(Path(path)) != digest for path, digest in source.sources.items()):
-        raise ValueError("The saved heartbeat binding files differ from the build plan")
+        raise ValueError("The saved HMI binding files differ from the build plan")
     return report
+
+
+def verify_packaged_hmi_bindings(bundle, project_root, manifest):
+    source = SavedFiles(project_root)
+    archive = Archive(bundle, SavedFiles(project_root))
+    evidence = {"heartbeatBinding": verify_packaged_binding(archive, source, manifest, manifest["heartbeatBinding"])}
+    if status := manifest.get("heldStatusBindings"):
+        evidence["heldStatusBindings"] = {
+            role: verify_packaged_binding(archive, source, manifest, binding) for role, binding in status.items()
+        }
+    return evidence

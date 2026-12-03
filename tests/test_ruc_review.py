@@ -14,7 +14,7 @@ from zipfile import ZipFile
 
 from br_automation_studio.assembly_io import pinned_assembly_io
 from br_automation_studio.binding_review import (NODESETS, SERVER, BindingTarget, review_saved_binding,
-                                                verify_packaged_heartbeat_binding)
+                                                verify_packaged_hmi_bindings)
 from br_automation_studio.cli import markdown
 from br_automation_studio.inspection import inspect_project
 from br_automation_studio.native_build import identity, source_tree
@@ -1355,7 +1355,7 @@ END_VAR
         self.write("plan.json", self.plan)
         job = self.package()
         with ZipFile(self.archive) as archive:
-            heartbeat = verify_packaged_heartbeat_binding(archive, self.project, manifest)
+            heartbeat = verify_packaged_hmi_bindings(archive, self.project, manifest)["heartbeatBinding"]
         job["package"]["heartbeatBinding"] = heartbeat
         self.write("job.json", job)
         response = self.review()

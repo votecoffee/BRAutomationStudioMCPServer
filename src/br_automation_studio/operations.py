@@ -11,7 +11,7 @@ from .binding_review import BindingTarget, review_saved_binding
 from .browser_smoke import ChromeProbe
 from .cycle_trace import RELEASE_TOTAL_EVENTS, cycle_trace_review
 from .held_status_scan import held_status_scan_review
-from .hmi_smoke import arsim_hmi_smoke, read_status_bindings
+from .hmi_smoke import HELD_STATUS_ROLES, arsim_hmi_smoke, read_status_bindings
 from .inspection import inspect_project
 from .layout_device import layout_device_review
 from .layout_svg import layout_svg_review
@@ -216,10 +216,10 @@ def build_plan(arguments, request_directory):
                       verify_motion_declarations=arguments.get("verifyMotionDeclarations", False),
                       verify_motion_symbols=arguments.get("verifyMotionSymbols", False),
                       verify_layout_device=arguments.get("verifyLayoutDevice", False),
-                      heartbeat_binding=build_heartbeat_binding(arguments),
                       launchpad_inputs=launchpad_build_inputs(arguments, request_directory),
                       environment_report=report_path(arguments, request_directory, "environmentReport"),
-                      simulation_preflight_report=report_path(arguments, request_directory, "simulationPreflightReport"))
+                      simulation_preflight_report=report_path(arguments, request_directory, "simulationPreflightReport"),
+                      **build_hmi_bindings(arguments, request_directory))
 
 
 def build_execute(arguments, request_directory):
@@ -231,10 +231,10 @@ def build_execute(arguments, request_directory):
         verify_motion_declarations=arguments.get("verifyMotionDeclarations", False),
         verify_motion_symbols=arguments.get("verifyMotionSymbols", False),
         verify_layout_device=arguments.get("verifyLayoutDevice", False),
-        heartbeat_binding=build_heartbeat_binding(arguments),
         launchpad_inputs=launchpad_build_inputs(arguments, request_directory),
         environment_report=report_path(arguments, request_directory, "environmentReport"),
         simulation_preflight_report=report_path(arguments, request_directory, "simulationPreflightReport"),
+        **build_hmi_bindings(arguments, request_directory),
     )
 
 
@@ -447,13 +447,22 @@ def binding_target(arguments):
                          verify_iec_type=arguments.get("verifyIecType", False))
 
 
-def build_heartbeat_binding(arguments):
+def build_hmi_bindings(arguments, request_directory):
     selected = arguments.keys() & BINDING_SELECTION.keys()
+    status_path = arguments.get("statusBindingFile")
+    if not selected and status_path is not None:
+        raise InvalidRequest("A build statusBindingFile needs the four startup heartbeat identifiers")
     if not selected:
-        return None
+        return {}
     if missing := BINDING_SELECTION.keys() - selected:
         raise InvalidRequest(f"The build heartbeat binding requires {', '.join(sorted(missing))}")
-    return binding_target(arguments)
+    heartbeat = binding_target(arguments)
+    statuses = ()
+    if status_path is not None:
+        statuses = read_status_bindings(request_directory / status_path, heartbeat)
+        if {row.role for row in statuses} != set(HELD_STATUS_ROLES):
+            raise InvalidRequest("The build statusBindingFile needs one binding for each held-status role")
+    return {"heartbeat_binding": heartbeat, "status_bindings": statuses}
 
 
 def saved_binding_review(arguments, request_directory):
@@ -693,6 +702,8 @@ BINDING_SELECTION = {
     "widgetId": {"type": "string", "minLength": 1, "description": "Saved widget ID within that content."},
     "stringIdentifier": {"type": "string", "minLength": 1, "description": "Expected V1 OPC UA ::Task:Variable identifier."},
 }
+STATUS_BINDING_FILE = {"type": "string", "minLength": 1,
+                       "description": "JSON file with expected numeric widget bindings."}
 BUILD_PLAN = Operation(
     name="build_plan",
     summary="Pin an offline AS4 PC_any simulation build to the source and installation read sets.",
@@ -700,6 +711,8 @@ BUILD_PLAN = Operation(
         **BUILD_PREFLIGHT_INPUTS,
         **LAUNCHPAD_ROUTE_INPUTS,
         **BINDING_SELECTION,
+        "statusBindingFile": {**STATUS_BINDING_FILE,
+                              "description": "Pin the four role-labeled held-status bindings with the startup heartbeat."},
         "launchPadExport": SIMULATION_PREFLIGHT.arguments["launchPadExport"],
         "environmentReport": SIMULATION_PREFLIGHT.arguments["environmentReport"],
         "simulationPreflightReport": {
@@ -1090,7 +1103,7 @@ ARSIM_STATUS_SMOKE = Operation(
     summary="Verify read-only numeric HMI status and an advancing counter before and after reopening.",
     arguments={
         **ARSIM_HMI_SMOKE.arguments,
-        "statusBindingFile": {"type": "string", "minLength": 1, "description": "JSON file with expected numeric widget bindings."},
+        "statusBindingFile": STATUS_BINDING_FILE,
         "scanCaptureFile": {"type": "string", "minLength": 1,
                             "description": "Finalized .csv filename in the owned ARsim USER directory."},
         "scanCaptureTimeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 120, "default": 20},

@@ -57,6 +57,12 @@ With br-studio 0.127.0 or later, supply `visualizationId`, `contentId`, `widgetI
 
 Before accepting the RUC, the build verifies the compiled binding, widget, node type and CurrentRead access. Read `nativeBuild.package.heartbeatBinding` for the readback. RUC review repeats the check automatically. The HMI rehearsal uses the same four identifiers when the build pins a heartbeat. [Saved and compiled binding review](ruc-binding-review.md) · [First HMI rehearsal](arsim-hmi-smoke.md#rehearse-the-first-reviewed-build)
 
+### Pin the held-status bindings
+
+With br-studio 0.128.0 or later, include `statusBindingFile` in both build requests when preparing a full inspection cycle. Use the [status binding example](../../../examples/inspection-cycle/status-bindings.json) and supply one row for each of `requestId`, `shuttleId`, `phase` and `releaseTotal`. The build uses the startup heartbeat's visualization and content. Each status widget needs a distinct local IEC integer source and a one-way binding.
+
+Check `buildPlan.manifest.heldStatusBindings` for the saved selections. The job and RUC review check all four compiled bindings, types and CurrentRead access. In `arsim_status_smoke`, use the same role-to-widget and role-to-PLC mappings. Set `expectedValue` for the current rehearsal. Expected values can change between runs using the same verified RUC. [Inspection cycle and HMI](inspection-cycle-rehearsal.md#capture-the-hmi-and-cycle-together)
+
 ### Keep the workstation package review with the build
 
 With br-studio 0.90.0 or later, pass the same `environmentReport` in `build_plan` and `build_execute` that you used for the [saved-project simulation preflight](simulation-preflight.md#carry-the-workstation-package-review-into-the-saved-project). The plan rechecks the three saved selectors, installed builds and manifest hashes and includes the matched review and its receipt SHA-256 in `buildPlan.manifest.environmentReview`.

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "bindings": [
+    {"role": "requestId", "widgetId": "RequestValue", "stringIdentifier": "::Status:RequestId", "expectedValue": 18},
+    {"role": "shuttleId", "widgetId": "ShuttleValue", "stringIdentifier": "::Status:ShuttleId", "expectedValue": 7},
+    {"role": "phase", "widgetId": "PhaseValue", "stringIdentifier": "::Status:Phase", "expectedValue": 10},
+    {"role": "releaseTotal", "widgetId": "ReleaseValue", "stringIdentifier": "::Status:ReleaseTotal", "expectedValue": 4}
+  ]
+}

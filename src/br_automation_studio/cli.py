@@ -234,6 +234,10 @@ def markdown(response):
         if heartbeat := plan["manifest"].get("heartbeatBinding"):
             lines.append(f"- Pinned heartbeat {text(heartbeat['stringIdentifier'])} → {text(heartbeat['domId'])}"
                          f" · IEC {text(heartbeat['saved']['iecDeclaration']['type'])}")
+        if status := plan["manifest"].get("heldStatusBindings"):
+            for role, binding in status.items():
+                lines.append(f"- Pinned held status {text(role)} · {text(binding['stringIdentifier'])}"
+                             f" → {text(binding['domId'])}")
         if route := plan["manifest"].get("launchPadRoute"):
             lines.append(f"- LaunchPad route for {text(route['manager'])} · Export SHA-256 {route['files']['export']['sha256']}")
             if layout := route.get("layout"):
@@ -539,6 +543,10 @@ def markdown_ruc(response, text):
         if heartbeat := review.get("heartbeatBinding"):
             lines.append(f"- Verified compiled heartbeat {text(heartbeat['stringIdentifier'])} → "
                          f"{text(heartbeat['domId'])} · OPC UA type {text(heartbeat['compiled']['dataType'])}")
+        if status := review.get("heldStatusBindings"):
+            for role, binding in status.items():
+                lines.append(f"- Verified compiled held status {text(role)} · {text(binding['stringIdentifier'])}"
+                             f" → {text(binding['domId'])} · OPC UA type {text(binding['compiled']['dataType'])}")
         if binding is None or review["modules"] or review["widgets"]:
             lines.append(f"- 6D module elements read {len(review['modules'])} · Rendered widgets read {len(review['widgets'])}")
     if environment := review.get("environmentReport"):

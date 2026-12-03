@@ -34,7 +34,7 @@ run/
 
 Select the four read-only status bindings for the **next** held request at the starting station after return. Set their expected integers for a deterministic rehearsal and select a separate read-only heartbeat that advances through the capture. Use the compiled identifiers. In these requests, `widgetId` means the widget ID within its content, whereas `assemblyWidgetId` is the full `ContentId_WidgetId` DOM ID. [Status smoke setup](arsim-status-smoke.md#select-the-expected-status)
 
-Save as `status-bindings.json`.
+Save the [status binding example](../../../examples/inspection-cycle/status-bindings.json) as `status-bindings.json`. With br-studio 0.128.0 or later, use `statusBindingFile` in both build requests to pin the four role mappings before starting ARsim. Keep each role's widget and PLC source consistent across build and rehearsal. Update `expectedValue` for the held request in the current run. [Pin the held-status bindings](native-build.md#pin-the-held-status-bindings)
 
 ```json
 {

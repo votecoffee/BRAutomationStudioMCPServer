@@ -92,6 +92,13 @@ class HmiProbe:
         if heartbeat := reviewed.get("heartbeatBinding"):
             if any(binding[key] != heartbeat[key] for key in BINDING_FIELDS):
                 raise ValueError("The HMI heartbeat must use the binding pinned in the build")
+        if self.status_bindings and (pinned := reviewed.get("heldStatusBindings")):
+            selected = {row.get("role"): row["bindingReview"] for row in self.status_bindings}
+            if selected.keys() != pinned.keys() or any(
+                any(binding[key] != pinned[role][key] for key in BINDING_FIELDS)
+                for role, binding in selected.items()
+            ):
+                raise ValueError("The HMI held-status roles must use the bindings pinned in the build")
         compiled = binding["compiled"]
         endpoint = compiled["endpoint"]
         port = profile["opcUaPort"]
