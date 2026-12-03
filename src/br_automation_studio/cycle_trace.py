@@ -341,9 +341,9 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                        captured_layout_checks=None, require_hold_through_reopen=False, release_total_event=None,
                        max_release_to_next_hold_scans=None, verify_scan_clock=False, max_position_sample_age_us=None,
                        max_release_to_next_hold_us=None, hmi_environment_report_path=None,
-                       require_traffic_mapping_lines=False, require_hmi_session_receipt=False):
+                       require_traffic_mapping_lines=False, require_hmi_session_receipt=False, recipe_readback=None):
     report = launchpad_route_review(project, configuration, cpu, manager_id, lpj, readback, name_map, job_directory,
-                                    include_stations=True)
+                                    include_stations=True, recipe_readback=recipe_readback)
     result = report["cycleTraceReview"] = {"state": "not_checked", "sourceStation": source_station}
     if hmi_status_path is not None:
         report["cycleHmiReview"] = {"state": "not_checked"}
@@ -352,6 +352,13 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
     evidence_path = trace_path
     status_snapshot = None
     try:
+        if recipe_readback is not None:
+            evidence_path = recipe_readback
+            recipe = report["stationReview"]["recipeReadback"]
+            if recipe["state"] != "matched" or recipe["inspectionStation"] != source_station:
+                raise TraceIssue("cycle_recipe_inspection_station_mismatch",
+                                 f"The recorded recipe must match the cycle at inspection station {source_station!r}")
+        evidence_path = trace_path
         outbound = selected_leg(report, source_station)
         inbound = selected_leg(report, outbound[-1])
         if len(report["stationReview"]["legs"]) != 2 or inbound[-1] != source_station:

@@ -16,7 +16,7 @@ from .station_trace import TRACE_LIMIT
 REQUEST_LIMIT = 1024 * 1024
 INVENTORY_FILE = "archive-inventory.json"
 PATH_ARGUMENTS = ("project", "jobDirectory", "trace", "hmiStatusReport", "launchPadProject", "launchPadReadback",
-                  "nameMap", "scanCsv", "hmiEnvironmentReport", "hmiLayoutSvgReport")
+                  "nameMap", "scanCsv", "hmiEnvironmentReport", "hmiLayoutSvgReport", "recipeReadback")
 ARCHIVE_ERRORS = (AttributeError, KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError)
 
 
@@ -204,6 +204,13 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
             cycle["cycleTraceReview"], cycle["cycleHmiReview"], hold,
         )):
             raise ValueError("Both replays need completed cycle and held-status evidence")
+        if statuses == {"complete"} and "recipeReadback" in paths:
+            recipe = cycle["stationReview"]["recipeReadback"]
+            expected = inventory.files[paths["recipeReadback"].as_posix()]
+            if recipe["state"] != "matched" or recipe["receipt"]["sha256"] != expected["sha256"]:
+                raise ValueError("The replayed recipe readback differs from the archived file")
+            result["recipeReadback"] = {key: recipe[key] for key in ("source", "recipeName", "productLabel",
+                                                                  "inspectionStation", "receipt")}
         result.update(state="issues" if "issues" in statuses else "partial" if "partial" in statuses else "matched",
                       captureKind=cycle.get("cycleHmiReview", {}).get("captureKind"),
                       sessionId=smoke.get("sessionId"), holdWindow=hold.get("window"))
@@ -277,6 +284,7 @@ def cycle_archive_create(cycle_request, destination, execute):
             "scanCsv": Path("evidence") / CAPTURE_COPY,
             "hmiEnvironmentReport": Path("evidence") / RETAINED_ENVIRONMENT_REPORT,
             "hmiLayoutSvgReport": Path("evidence/layout-review.json"),
+            "recipeReadback": Path("evidence/recipe-readback.json"),
         }
         for key, source in paths.items():
             if key not in ("project", "jobDirectory"):

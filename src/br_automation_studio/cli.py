@@ -31,6 +31,9 @@ def markdown(response):
                 lines.append(f"- Replay request {text(request)}")
         for name, state in archive["replays"].items():
             lines.append(f"- {text(name.title())} replay {text(state)}")
+        if recipe := archive.get("recipeReadback"):
+            lines.append(f"- Recorded fixed recipe {text(recipe['recipeName'])} · Source {text(recipe['source'])}"
+                         f" · SHA-256 {text(recipe['receipt']['sha256'])}")
         if digest := archive.get("inventorySha256"):
             lines.append(f"- Inventory SHA-256 {digest}")
         if expected := archive.get("inventoryExpectation"):

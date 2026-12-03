@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from br_automation_studio.cycle_archive import cycle_archive_create, cycle_archive_review
+from br_automation_studio.json_io import read_json
 from br_automation_studio.native_build import identity, write_json
 
 
@@ -87,6 +88,39 @@ class CycleArchiveTest(unittest.TestCase):
             })
             self.assertEqual(result["replays"], {})
             self.assertEqual(report["diagnostics"][0]["code"], "cycle_archive_inventory_mismatch")
+            replay.assert_not_called()
+
+    def test_archived_recipe_is_matched_to_the_file_read_by_cycle_replay(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cycle, replay = replay_fixture(root)
+            path = root / "evidence/recipe-readback.json"
+            write_json(path, {"recipeName": "FixedLoop"})
+            digest = sha256(path.read_bytes()).hexdigest()
+            request = read_json(cycle, 4096)
+            request["arguments"]["recipeReadback"] = path.relative_to(root).as_posix()
+            write_json(cycle, request)
+            recipe = {"state": "matched", "source": "synthetic", "recipeName": "FixedLoop",
+                      "inspectionStation": "Load", "productLabel": "Test",
+                      "receipt": {"path": str(path), "sha256": digest}}
+            replay.return_value["result"]["stationReview"] = {"recipeReadback": recipe}
+            baseline = write_baseline(cycle, replay)
+            report = cycle_archive_review(cycle, replay, expected_inventory_file=baseline.name)["cycleArchiveReview"]
+            self.assertEqual(report["state"], "matched")
+            self.assertEqual(report["recipeReadback"]["receipt"]["sha256"], digest)
+            self.assertEqual(replay.call_args_list[0].args[0]["arguments"]["recipeReadback"], "evidence/recipe-readback.json")
+            self.assertNotIn("recipeReadback", replay.call_args_list[1].args[0]["arguments"])
+
+            recipe["receipt"]["sha256"] = "0" * 64
+            failed = cycle_archive_review(cycle, replay)
+            self.assertEqual(failed["cycleArchiveReview"]["state"], "issues")
+            self.assertIn("replayed recipe readback differs", failed["diagnostics"][-1]["message"])
+            replay.reset_mock()
+
+            path.write_bytes(path.read_bytes() + b"\n")
+            failed = cycle_archive_review(cycle, replay, expected_inventory_file=baseline.name)
+            self.assertEqual(failed["cycleArchiveReview"]["inventoryDifference"]["changed"],
+                             ["evidence/recipe-readback.json"])
             replay.assert_not_called()
 
     def test_baseline_reports_exact_missing_and_damaged_files_after_incomplete_collection(self):

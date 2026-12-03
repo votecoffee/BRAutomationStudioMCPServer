@@ -68,6 +68,12 @@ An interval is zero when its two events were observed in one scan. The occupancy
 
 Set `maxReleaseToNextHoldScans` when the rehearsal has an approved upper limit in scans. The exact limit passes. An exceeded limit produces `cycle_trace_scan_limit` in phase `scan_timing`, preserves the measured intervals, and stops the acceptance review before HMI pairing.
 
+## Check the recorded fixed recipe
+
+With br-studio 0.141.0 or later, pass `recipeReadback` in the cycle request to compare a recorded fixed recipe against the cycle's compiled station paths. Use the same LaunchPad files, selected CPU, manager and RUC that produced `stationReview.recipeReadbackTarget` in the station review. The recorded inspection station must agree with `sourceStation`. Read `stationReview.recipeReadback` for the receipt SHA-256, recipe name and label, recorded source, and per-station checks. [Recorded fixed recipe format](launchpad-station-review.md#compare-a-recorded-fixed-recipe)
+
+The record describes the configured route and process. Observe the active recipe and product label during the version-matched runtime rehearsal to confirm which recipe ran. Keep the record with the cycle request. `cycle_archive_create` retains it for offline replay as `evidence/recipe-readback.json`.
+
 ## Measure the cycle intervals with a recorded clock
 
 With br-studio 0.81.0 or later, set `verifyScanClock: true` when the trace records `scanTimeMicroseconds` from one acquisition clock. Sample the clock at a consistent PLC task position from the first outbound scan through the first next hold. For a CSV or Automation Studio chart export, use a captured signal mapped to `scanTimeMicroseconds`. In normalized JSON, use this field on each selected outbound and return row and on `nextHold`. [Scan file clock mapping](cycle-scan-capture.md#record-one-clock-for-cycle-timing)
