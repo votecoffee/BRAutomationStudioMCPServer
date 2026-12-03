@@ -54,7 +54,7 @@ With br-studio 0.135.0 or later, add `manifestReport` to the `simulation_environ
 
 Read `simulationEnvironment.packageSelection.stagedManifestReview` for the receipt SHA-256, reviewed and observed Studio builds, selectors, package builds and manifest hashes. A different selector, build or manifest SHA-256 blocks the package selection. A missing, incomplete or wrong-family review also blocks it.
 
-Save both JSON responses for the handoff. When `packageSelection.state` is `inputs_present`, carry the workstation response into the saved project. The workstation's simulator registration and the saved CPU's Runtime have their own checks. [Carry the workstation package review into the saved project](#carry-the-workstation-package-review-into-the-saved-project)
+Save both JSON responses for the handoff. When `packageSelection.state` is `inputs_present`, carry the workstation response into the saved project. With br-studio 0.136.0 or later, the matched workstation report also carries the staged proposal's `reviewedRuntimeVersion` for the saved-project check. [Carry the workstation package review into the saved project](#carry-the-workstation-package-review-into-the-saved-project)
 
 ## Verify the 2.7 companion ZIPs
 
@@ -99,7 +99,7 @@ With br-studio 0.89.0 or later, save the JSON response from `simulation_environm
 
 The tool compares the reviewed Automation Studio version and all three exact selectors, internal build versions and manifest SHA-256 values with the selected catalog and saved project. Read `simulationPreflight.environmentReview` for the receipt hash and the compared values. An unavailable comparison or changed selector, Studio build, or manifest blocks the preflight. A different catalog root can match when it provides the same reviewed versions and manifest bytes.
 
-A matched comparison covers the selected packages. Continue with the CPU Runtime, simulator registration, native export and library checks in the same preflight. Use the same receipt to [pin the workstation review in the native build](native-build.md#keep-the-workstation-package-review-with-the-build).
+When the workstation report retains `reviewedRuntimeVersion`, br-studio 0.136.0 or later also requires the selected CPU to use that exact Runtime release. Read the reviewed and observed Runtime versions in `environmentReview`. A saved selection can satisfy the package ranges and still differ from the reviewed release. Check the simulator registration, native export and libraries in the same preflight. Use the same receipt to [pin the workstation review in the native build](native-build.md#keep-the-workstation-package-review-with-the-build).
 
 ## Verify the installed companion builds
 

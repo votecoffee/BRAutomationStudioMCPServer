@@ -1698,8 +1698,38 @@ class BuildPreflightTests(unittest.TestCase):
         self.assertEqual(handoff["receipt"]["sha256"], sha256(staged_report.read_bytes()).hexdigest())
         self.assertEqual({name for name, row in handoff["packages"].items() if row["matched"]}, set(paths))
         self.assertIn("### Staged manifest comparison", markdown(matched))
+        self.assertEqual(handoff["reviewedRuntimeVersion"], "J4.93")
         self.put(workstation_report, json.dumps(matched))
-        self.assertEqual(self.simulation(environmentReport=workstation_report.name)["status"], "complete")
+        preflight = self.simulation(environmentReport=workstation_report.name)
+        self.assertEqual(preflight["status"], "complete")
+        self.assertIn("Reviewed AR J4.93 · selected CPU AR J4.93", markdown(preflight))
+        plan = self.native_request("build_plan", environmentReport=workstation_report.name)["result"]["buildPlan"]
+        self.assertEqual(plan["manifest"]["environmentReview"]["reviewedRuntimeVersion"], "J4.93")
+
+        self.put(self.runtime / "J0494/SG4/Config.xml", "<Configuration />")
+        cpu = self.project / "Physical/ARsim/PC/Cpu.pkg"
+        original_cpu = cpu.read_bytes()
+        self.assertEqual(original_cpu.count(b"J4.93"), 1)
+        cpu.write_bytes(original_cpu.replace(b"J4.93", b"J4.94"))
+        self.assertEqual(self.simulation()["status"], "complete")
+        wrong_runtime = self.simulation(environmentReport=workstation_report.name)["result"]
+        review = wrong_runtime["simulationPreflight"]["environmentReview"]
+        self.assertEqual((review["state"], review["reviewedRuntimeVersion"], review["observedRuntimeVersion"]),
+                         ("mismatched", "J4.93", "J4.94"))
+        self.assertTrue(all(row["matched"] for row in review["packages"].values()))
+        with patch("br_automation_studio.native_build.run_build") as worker:
+            rejected = self.native_request("build_execute", environmentReport=workstation_report.name,
+                                           planSha256=plan["sha256"], jobDirectory="different-runtime")
+            worker.assert_not_called()
+        self.assertEqual(rejected["status"], "issues")
+        self.assertIn("simulation_environment_runtime_mismatch", [row["code"] for row in rejected["result"]["diagnostics"]])
+        self.assertFalse((self.root / "different-runtime").exists())
+
+        handoff.pop("reviewedRuntimeVersion")
+        self.put(workstation_report, json.dumps(matched))
+        legacy = self.simulation(environmentReport=workstation_report.name)["result"]
+        self.assertEqual(legacy["simulationPreflight"]["environmentReview"]["state"], "matched")
+        cpu.write_bytes(original_cpu)
 
         motion = paths["mappMotion"]
         motion.write_bytes(motion.read_bytes() + b"\n")

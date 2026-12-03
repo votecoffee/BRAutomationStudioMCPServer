@@ -368,6 +368,9 @@ def reviewed_manifests(document, family):
     studio = review["studioVersion"]
     if not isinstance(studio, str) or not STUDIO_VERSION.fullmatch(f"AS{studio}"):
         raise ValueError("The staged manifest report must identify the proposed AS4 build")
+    runtime = review["runtimeVersion"]
+    if not isinstance(runtime, str) or within(runtime, MINIMUM_RUNTIME, None, version_key=runtime_order) is not True:
+        raise ValueError("The staged manifest report must identify a supported proposed Automation Runtime build")
     packages = {}
     for name in SIMULATION_PACKAGES:
         row = review["packages"][name]
@@ -377,14 +380,14 @@ def reviewed_manifests(document, family):
                 or not isinstance(digest, str) or not SHA256.fullmatch(digest)):
             raise ValueError(f"The staged manifest report lacks a verified selector, build or SHA-256 for {name}")
         packages[name] = {"selector": selector, "internalVersion": build, "manifestSha256": digest}
-    return studio, packages
+    return studio, runtime, packages
 
 
 def check_staged_package_selection(reader, path, family, version, installed, proposed):
     staged = {"state": "unverified", "receipt": None}
     try:
         document, staged["receipt"] = json_snapshot(path, ENVIRONMENT_REPORT_LIMIT)
-        reviewed_studio, packages = reviewed_manifests(document, family)
+        reviewed_studio, reviewed_runtime, packages = reviewed_manifests(document, family)
     except (AttributeError, KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError) as error:
         reader.issue("error", "simulation_manifest_report_unverified", path,
                      f"Could not verify the staged package report. {error}")
@@ -408,7 +411,8 @@ def check_staged_package_selection(reader, path, family, version, installed, pro
                 reader.issue("error", "simulation_manifest_catalog_mismatch", Path(package["manifest"] or path),
                              f"Installed {name} selector, build or manifest SHA-256 differs from the staged review")
         staged.update(state="matched" if studio_matches and all(row["matched"] for row in checks.values()) else "mismatched",
-                      reviewedStudioVersion=reviewed_studio, observedStudioVersion=version, packages=checks)
+                      reviewedStudioVersion=reviewed_studio, observedStudioVersion=version,
+                      reviewedRuntimeVersion=reviewed_runtime, packages=checks)
     if staged["state"] != "matched":
         selection["state"] = "blocked"
     selection["stagedManifestReview"] = staged
@@ -468,8 +472,13 @@ def reviewed_environment(document, family):
     selection = environment["packageSelection"]
     if selection["state"] != "inputs_present":
         raise ValueError("The workstation report must contain a verified proposed package selection")
-    if "stagedManifestReview" in selection and selection["stagedManifestReview"]["state"] != "matched":
+    staged = selection.get("stagedManifestReview", {})
+    if "stagedManifestReview" in selection and staged["state"] != "matched":
         raise ValueError("The workstation package selection must match its staged manifest review")
+    runtime = staged.get("reviewedRuntimeVersion")
+    if ("reviewedRuntimeVersion" in staged and
+            (not isinstance(runtime, str) or within(runtime, MINIMUM_RUNTIME, None, version_key=runtime_order) is not True)):
+        raise ValueError("The workstation report has an invalid reviewed Automation Runtime build")
     studio = environment["studioVersion"]
     if not isinstance(studio, str) or within(studio, MINIMUM_STUDIO, None) is not True:
         raise ValueError("The workstation report must identify a supported Automation Studio build")
@@ -499,14 +508,14 @@ def reviewed_environment(document, family):
     motion = packages["mappMotion"]
     if not eligible_package_versions(motion["selector"], motion["internalVersion"], MINIMUM_MOTION):
         raise ValueError(f"The workstation package selection requires mapp Motion {MINIMUM_MOTION} or later")
-    return studio, packages
+    return studio, runtime, packages
 
 
 def check_environment_report(reader, path, preflight, *, family=None, target_catalog=None):
     review = {"state": "unverified", "receipt": None}
     try:
         document, review["receipt"] = json_snapshot(path, ENVIRONMENT_REPORT_LIMIT)
-        expected_studio, packages = reviewed_environment(document, family)
+        expected_studio, expected_runtime, packages = reviewed_environment(document, family)
     except (KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError) as error:
         reader.issue("error", "simulation_environment_report_unverified", path,
                      f"Could not verify the workstation package report. {error}")
@@ -518,6 +527,16 @@ def check_environment_report(reader, path, preflight, *, family=None, target_cat
     if not studio_matches:
         reader.issue("error", "simulation_environment_studio_mismatch", path,
                      f"Reviewed Automation Studio {expected_studio} differs from the selected build {observed_studio!r}")
+
+    runtime_matches = True
+    if expected_runtime is not None:
+        observed_runtime = preflight["runtime"]["version"]
+        runtime_matches = runtime_order(observed_runtime) == runtime_order(expected_runtime)
+        review.update(reviewedRuntimeVersion=expected_runtime, observedRuntimeVersion=observed_runtime)
+        if not runtime_matches:
+            reader.issue("error", "simulation_environment_runtime_mismatch", path,
+                         f"Reviewed Automation Runtime {expected_runtime} differs from the selected CPU's "
+                         f"Runtime {observed_runtime!r}")
 
     hashes = {row["path"]: row["sha256"] for row in preflight["studioSnapshot"]["files"]}
     observed = preflight["technologyPackages"]
@@ -541,7 +560,8 @@ def check_environment_report(reader, path, preflight, *, family=None, target_cat
             reader.issue("error", "simulation_environment_catalog_changed", Path(expected["manifest"]),
                          "The mapp 6D manifest changed between the saved-project preflight and target catalog scan")
 
-    review.update(state="matched" if studio_matches and all(row["matched"] for row in checks.values()) else "mismatched",
+    matched = studio_matches and runtime_matches and all(row["matched"] for row in checks.values())
+    review.update(state="matched" if matched else "mismatched",
                   reviewedStudioVersion=expected_studio, observedStudioVersion=observed_studio, packages=checks)
     return review
 

@@ -65,7 +65,7 @@ Check `buildPlan.manifest.heldStatusBindings` for the saved selections. The job 
 
 ### Keep the workstation package review with the build
 
-With br-studio 0.90.0 or later, pass the same `environmentReport` in `build_plan` and `build_execute` that you used for the [saved-project simulation preflight](simulation-preflight.md#carry-the-workstation-package-review-into-the-saved-project). The plan rechecks the three saved selectors, installed builds and manifest hashes and includes the matched review and its receipt SHA-256 in `buildPlan.manifest.environmentReview`.
+With br-studio 0.90.0 or later, pass the same `environmentReport` in `build_plan` and `build_execute` that you used for the [saved-project simulation preflight](simulation-preflight.md#carry-the-workstation-package-review-into-the-saved-project). The plan rechecks the three saved selectors, installed builds and manifest hashes and includes the matched review and its receipt SHA-256 in `buildPlan.manifest.environmentReview`. With br-studio 0.136.0 or later, when the workstation response retains `reviewedRuntimeVersion`, the plan also checks the selected CPU against that release before dispatch.
 
 Build execution repeats the comparison and requires the same plan SHA-256. It retains the exact JSON as `simulation-environment.json` in the job directory, records its hash in `job.json`, and rechecks the installed read set before dispatch. Keep that file with the plan, job receipt and RUC. RUC review rehashes the retained file when the plan includes this evidence.
 
