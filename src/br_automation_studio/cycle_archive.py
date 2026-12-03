@@ -5,6 +5,7 @@ from shutil import copyfileobj
 
 from .arsim_smoke import SESSION_RECEIPT
 from .browser_smoke import LAYOUT_ASSET_DIRECTORY
+from .cycle_hmi import RECIPE_DISPLAY_ROLES
 from .cycle_trace import RECIPE_CONTINUITY_WINDOWS, recipe_continuity_summary
 from .json_io import read_json
 from .launchpad_build import RETAINED
@@ -212,7 +213,8 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                 raise ValueError("The replayed recipe readback differs from the archived file")
             result["recipeReadback"] = {key: recipe[key] for key in ("source", "recipeName", "productLabel",
                                                                   "inspectionStation", "receipt")}
-            reopen_required = cycle_args.get("requireRecipeThroughReopen", False)
+            display_required = cycle_args.get("requireHmiRecipeDisplay", False)
+            reopen_required = cycle_args.get("requireRecipeThroughReopen", False) or display_required
             recipe_checks = (*RECIPE_CONTINUITY_WINDOWS, ("verifyRecipeAtRelease", "releaseRecipeReview"),
                              ("verifyRecipeAtNextHold", "nextHoldRecipeReview"))
             for option, key in recipe_checks:
@@ -263,6 +265,13 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                         or summary["directAfterLast"] != window["directAfterLast"]):
                     raise ValueError("The recipe continuity summary must match the held-status replay and its session evidence")
                 result["recipeContinuityReview"] = summary
+                if display_required:
+                    displayed = hmi["recipeDisplayReview"]
+                    if (displayed["state"] != "matched" or displayed["sessionId"] != summary["sessionId"]
+                            or displayed["recipeReadbackSha256"] != expected["sha256"]
+                            or any(displayed["values"][role]["value"] != recipe[role] for role in RECIPE_DISPLAY_ROLES)):
+                        raise ValueError("The HMI recipe display replay differs from the archived recipe or cycle session")
+                    result["recipeDisplayReview"] = displayed
         result.update(state="issues" if "issues" in statuses else "partial" if "partial" in statuses else "matched",
                       captureKind=cycle.get("cycleHmiReview", {}).get("captureKind"),
                       sessionId=smoke.get("sessionId"), holdWindow=hold.get("window"))

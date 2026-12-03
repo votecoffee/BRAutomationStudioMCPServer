@@ -35,6 +35,7 @@ def markdown(response):
             lines.append(f"- Recorded fixed recipe {text(recipe['recipeName'])} · Source {text(recipe['source'])}"
                          f" · SHA-256 {text(recipe['receipt']['sha256'])}")
         lines.extend(markdown_recipe_observations(archive, text))
+        lines.extend(markdown_recipe_display(archive, text))
         if digest := archive.get("inventorySha256"):
             lines.append(f"- Inventory SHA-256 {digest}")
         if expected := archive.get("inventoryExpectation"):
@@ -1146,6 +1147,16 @@ def markdown_recipe_observations(report, text):
     return lines
 
 
+def markdown_recipe_display(report, text):
+    display = report.get("recipeDisplayReview")
+    if display is None:
+        return []
+    lines = [f"- HMI recipe display {text(display['state'])}"]
+    for role, row in display["values"].items():
+        lines.append(f"  - {text(role)} {text(row['value'])} · Widget {text(row['widget'])} · Node {text(row['identifier'])}")
+    return lines
+
+
 def markdown_cycle_hmi(hmi, text):
     lines = ["", "## Held status after HMI reopen", "", f"- State {text(hmi['state'])}"]
     if status_report := hmi.get("statusReport"):
@@ -1193,6 +1204,7 @@ def markdown_cycle_hmi(hmi, text):
                          f"· Largest anchor axis difference (mm) {text(labels['maxAxisDeltaMm'])}")
     for role, row in hmi.get("status", {}).items():
         lines.append(f"- {text(role)} {row['value']} · Widget {text(row['widget'])} · Node {text(row['identifier'])}")
+    lines.extend(markdown_recipe_display(hmi, text))
     return lines
 
 

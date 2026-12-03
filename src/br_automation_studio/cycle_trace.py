@@ -500,7 +500,8 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                        verify_recipe_at_release=False, verify_recipe_at_next_hold=False,
                        verify_recipe_through_hold=False, verify_recipe_through_transfer=False,
                        verify_recipe_from_result=False, verify_recipe_during_inspection=False,
-                       require_recipe_through_reopen=False):
+                       require_recipe_through_reopen=False, require_hmi_recipe_display=False):
+    require_recipe_through_reopen |= require_hmi_recipe_display
     if require_recipe_through_reopen:
         require_hmi_session_receipt = require_session_capture = require_hold_through_reopen = True
         verify_recipe_during_inspection = verify_recipe_from_result = True
@@ -681,7 +682,8 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                              require_assembly_widget=require_assembly_widget, layout_report_path=hmi_layout_report_path,
                              require_traffic_mapping_lines=require_traffic_mapping_lines,
                              captured_layout_review=layout, status_snapshot=status_snapshot,
-                             environment_report_path=hmi_environment_report_path)
+                             environment_report_path=hmi_environment_report_path,
+                             require_recipe_display=require_hmi_recipe_display)
     if require_recipe_through_reopen:
         continuity = result["recipeContinuityReview"]
         hmi = report.get("cycleHmiReview", {})

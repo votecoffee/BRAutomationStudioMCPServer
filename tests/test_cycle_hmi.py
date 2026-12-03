@@ -57,11 +57,11 @@ class CycleHmiTest(unittest.TestCase):
                          "result": {"rucReview": self.ruc, "arsimSmoke": self.smoke, "diagnostics": [],
                                     "evidence": "arsim_loopback_status"}}
 
-    def check(self, require_capture=False, assembly_route=None, *, require_hold=False):
+    def check(self, require_capture=False, assembly_route=None, *, require_hold=False, recipe_display=None):
         checked = {}
         check_cycle_hmi(self.cycle, self.trace, self.ruc, self.document, checked,
                         require_session_capture=require_capture, require_hold_through_reopen=require_hold,
-                        assembly_route=assembly_route)
+                        assembly_route=assembly_route, recipe_display=recipe_display)
         return checked
 
     def test_matching_synthetic_capture_retains_request_and_order(self):
@@ -593,6 +593,55 @@ class CycleHmiTest(unittest.TestCase):
                 finally:
                     fields[key] = before
             self.assertEqual(issue.exception.code, code)
+
+    def test_recipe_display_reuses_the_recipe_values_and_preserves_product_label_text(self):
+        recipe = {"recipeName": "Inspection", "productLabel": "0007", "receipt": {"sha256": "c" * 64}}
+        identifiers = self.trace["hmi"]["recipeDisplayBindings"] = {
+            "recipeName": "::Station:RecipeName", "productLabel": "::Station:ProductLabel",
+        }
+        compiled = self.hmi["bindingReview"]["compiled"] | {"dataType": "i=12", "accessLevel": "0x01"}
+        for role, identifier in identifiers.items():
+            widget = f"Output_{role}"
+            self.hmi["statusBindingReviews"].append({
+                "bindingReview": {"state": "matched", "domId": widget, "compiled": dict(compiled),
+                                  "stringIdentifier": identifier, "saved": {"iecDeclaration": {"expectedDataType": "i=12"}}},
+                "expectedValue": recipe[role], "archive": self.ruc["archive"],
+            })
+            for window in ("opcUaBefore", "opcUaAfter"):
+                self.hmi[window]["statusValues"][identifier] = {
+                    "nodeId": f"ns=6;s={identifier}", "variantType": "String", "value": recipe[role],
+                    "statusCode": 0, "accessLevel": 1, "userAccessLevel": 1,
+                }
+            for document in ("initial", "reopened"):
+                self.hmi["browser"][document]["statusValues"][widget] = recipe[role]
+
+        display = self.check(recipe_display=recipe)["recipeDisplayReview"]
+        self.assertEqual(display["state"], "matched")
+        self.assertEqual(display["recipeReadbackSha256"], "c" * 64)
+        self.assertEqual(display["sessionId"], self.trace["hmi"]["sessionId"])
+        label = display["values"]["productLabel"]
+        self.assertEqual((label["value"], label["variantType"]), ("0007", "String"))
+
+        cases = [
+            (self.hmi["statusBindingReviews"][-1], "expectedValue", "7", "cycle_hmi_recipe_display_mismatch"),
+            (self.hmi["opcUaBefore"]["statusValues"][identifiers["productLabel"]], "value", "7",
+             "cycle_hmi_recipe_display_mismatch"),
+            (self.hmi["opcUaAfter"]["statusValues"][identifiers["recipeName"]], "accessLevel", 3,
+             "cycle_hmi_recipe_display_quality"),
+            (self.hmi["browser"]["reopened"]["statusValues"], "Output_productLabel", "7",
+             "cycle_hmi_recipe_display_mismatch"),
+            (identifiers, "productLabel", identifiers["recipeName"], "cycle_hmi_recipe_display_bindings"),
+        ]
+        for fields, key, value, code in cases:
+            with self.subTest(field=key, value=value):
+                original = fields[key]
+                fields[key] = value
+                try:
+                    with self.assertRaises(TraceIssue) as issue:
+                        self.check(recipe_display=recipe)
+                    self.assertEqual(issue.exception.code, code)
+                finally:
+                    fields[key] = original
 
     def test_status_needs_quality_and_agreement_in_every_observation_window(self):
         for fields, key, value, code in (

@@ -18,6 +18,7 @@ from .station_trace import TRACE_LIMIT, TraceIssue, integer
 
 
 SHA256 = re.compile(r"[a-f0-9]{64}")
+RECIPE_DISPLAY_ROLES = ("recipeName", "productLabel")
 
 
 def good_status(code):
@@ -184,36 +185,65 @@ def check_heartbeat(hmi, witness, heartbeat, result):
 
 
 def check_status_role(hmi, package, role, identifier, expected, widgets):
+    text = isinstance(expected, str)
+    binding_code = "cycle_hmi_recipe_display_binding" if text else "cycle_hmi_binding_mismatch"
+    value_code = "cycle_hmi_recipe_display" if text else "cycle_hmi_status"
+    subject = "the recorded recipe" if text else "the next hold"
     matches = [row for row in hmi["statusBindingReviews"]
                if row["bindingReview"]["stringIdentifier"] == identifier]
     if len(matches) != 1:
-        raise TraceIssue("cycle_hmi_binding_mismatch", f"Expected one reviewed status binding for {role}")
+        raise TraceIssue(binding_code, f"Expected one reviewed status binding for {role}")
     review = matches[0]
     binding = review["bindingReview"]
     widget = binding["domId"]
     compiled = binding["compiled"]
-    variant_type = INTEGER_NODE_TYPES.get(compiled["dataType"])
+    if text:
+        declaration = binding.get("saved", {}).get("iecDeclaration", {})
+        if (compiled["dataType"] != "i=12" or declaration.get("expectedDataType") != "i=12"
+                or compiled.get("accessLevel") != "0x01"):
+            raise TraceIssue(binding_code, f"{role} needs a verified read-only PLC STRING binding")
+        variant_type = "String"
+    else:
+        variant_type = INTEGER_NODE_TYPES.get(compiled["dataType"])
     if (review["archive"]["sha256"] != package or binding["state"] != "matched"
             or compiled["endpoint"] != hmi["bindingReview"]["compiled"]["endpoint"] or variant_type is None
             or not isinstance(widget, str) or not widget.strip() or widget in widgets):
-        raise TraceIssue("cycle_hmi_binding_mismatch", f"The compiled binding for {role} differs from the reviewed HMI")
+        raise TraceIssue(binding_code, f"The compiled binding for {role} differs from the reviewed HMI")
     widgets.add(widget)
-    if type(review["expectedValue"]) is not int or review["expectedValue"] != expected:
-        raise TraceIssue("cycle_hmi_status_mismatch", f"The status check expected a different {role} than the next hold")
+    if type(review["expectedValue"]) is not type(expected) or review["expectedValue"] != expected:
+        raise TraceIssue(f"{value_code}_mismatch", f"The status check expected a different {role} than {subject}")
     for window in ("opcUaBefore", "opcUaAfter"):
         probe = hmi[window]
         node = probe["statusValues"].get(identifier, {})
         index = probe["namespaceIndex"]
         if (node.get("nodeId") != f"ns={index};s={identifier}" or node.get("variantType") != variant_type
                 or not read_only(node) or not good_status(node.get("statusCode"))):
-            raise TraceIssue("cycle_hmi_status_quality", f"{role} needs a good read-only {variant_type} node in {window}")
-        if type(node.get("value")) is not int or node["value"] != expected:
-            raise TraceIssue("cycle_hmi_status_mismatch", f"{role} differs from the next hold in {window}")
+            raise TraceIssue(f"{value_code}_quality", f"{role} needs a good read-only {variant_type} node in {window}")
+        if type(node.get("value")) is not type(expected) or node["value"] != expected:
+            raise TraceIssue(f"{value_code}_mismatch", f"{role} differs from {subject} in {window}")
     for document in ("initial", "reopened"):
         shown = hmi["browser"][document]["statusValues"].get(widget)
-        if numeric_text(shown) != expected:
-            raise TraceIssue("cycle_hmi_status_mismatch", f"{role} differs from the next hold in the {document} page")
+        observed = shown if text else numeric_text(shown)
+        if observed != expected:
+            raise TraceIssue(f"{value_code}_mismatch", f"{role} differs from {subject} in the {document} page")
     return {"identifier": identifier, "widget": widget, "value": expected, "variantType": variant_type}
+
+
+def check_recipe_display(hmi, witness, recipe, widgets, result):
+    review = result["recipeDisplayReview"] = {
+        "state": "issues", "recipeReadbackSha256": recipe["receipt"]["sha256"],
+        "sessionId": result["sessionId"], "values": {},
+    }
+    bindings = witness.get("recipeDisplayBindings")
+    if (not isinstance(bindings, dict) or set(bindings) != set(RECIPE_DISPLAY_ROLES)
+            or not all(isinstance(value, str) and value.strip() and "\0" not in value for value in bindings.values())
+            or len(set(bindings.values())) != len(RECIPE_DISPLAY_ROLES)
+            or set(bindings.values()) & {witness["heartbeatIdentifier"], *witness["bindings"].values()}):
+        raise TraceIssue("cycle_hmi_recipe_display_bindings",
+                         "Supply separate hmi.recipeDisplayBindings identifiers for recipeName and productLabel")
+    for role in RECIPE_DISPLAY_ROLES:
+        review["values"][role] = check_status_role(hmi, result["packageSha256"], role, bindings[role], recipe[role], widgets)
+    review["state"] = "matched"
 
 
 def retained_scan(hmi, required):
@@ -435,7 +465,8 @@ def pair_layout_geometry(ruc, smoke, reviewed, result):
 
 
 def check_cycle_hmi(cycle, trace, ruc, document, result, *, require_session_capture=False,
-                    require_hold_through_reopen=False, assembly_route=None, require_traffic_mapping_lines=False):
+                    require_hold_through_reopen=False, assembly_route=None, require_traffic_mapping_lines=False,
+                    recipe_display=None):
     hmi, witness, reviewed = check_run(document, ruc, trace, result)
     check_session_capture(hmi, cycle, result, require_session_capture)
     identifiers = witness["bindings"]
@@ -462,6 +493,8 @@ def check_cycle_hmi(cycle, trace, ruc, document, result, *, require_session_capt
     result["status"] = checked = {}
     for role in HELD_STATUS_ROLES:
         checked[role] = check_status_role(hmi, result["packageSha256"], role, identifiers[role], expected[role], widgets)
+    if recipe_display is not None:
+        check_recipe_display(hmi, witness, recipe_display, widgets, result)
     if assembly_route is not None:
         check_assembly_widget(ruc, reviewed, hmi["browser"], assembly_route, result)
         if require_traffic_mapping_lines:
@@ -493,7 +526,7 @@ def check_environment_file(path, expected, *, required):
 def review_cycle_hmi(report, trace, path, *, require_session_capture=False, require_assembly_widget=False,
                      require_traffic_mapping_lines=False,
                      require_hold_through_reopen=False, layout_report_path=None, captured_layout_review=None,
-                     status_snapshot=None, environment_report_path=None):
+                     status_snapshot=None, environment_report_path=None, require_recipe_display=False):
     result = report["cycleHmiReview"]
     evidence_path = path
     try:
@@ -506,7 +539,8 @@ def review_cycle_hmi(report, trace, path, *, require_session_capture=False, requ
         assembly_route = report["routeReview"] if check_widget else None
         check_cycle_hmi(report["cycleTraceReview"], trace, ruc, document, result,
                         require_session_capture=require_session_capture, require_hold_through_reopen=require_hold_through_reopen,
-                        assembly_route=assembly_route, require_traffic_mapping_lines=require_traffic_mapping_lines)
+                        assembly_route=assembly_route, require_traffic_mapping_lines=require_traffic_mapping_lines,
+                        recipe_display=report["stationReview"]["recipeReadback"] if require_recipe_display else None)
         environment = result.get("environmentReport")
         if environment_report_path is not None or environment is not None:
             evidence_path = environment_report_path or Path(result["statusReport"]["path"]).with_name(

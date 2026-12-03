@@ -78,6 +78,23 @@ With br-studio 0.148.0 or later, set `requireRecipeThroughReopen` with `recipeRe
 
 Read `cycleTraceReview.recipeContinuityReview` for the unique PLC scan count, inspection and next-hold requests, shared milestone scans, session ID and evidence hashes. A failed required check leaves the combined review incomplete or in issues and identifies the phase. Portable archive review rebuilds the same summary and matches the session, scan bytes and final heartbeat to the independent held-status replay. [CSV recipe fields](cycle-scan-capture.md#record-the-recipe-from-the-start-of-inspection)
 
+### Match the recipe and product label shown in the HMI
+
+With br-studio 0.150.0 or later, set `requireHmiRecipeDisplay` with `recipeReadback` and `hmiStatusReport`. The option also requires continuous PLC recipe evidence through the same-session reopen. In the cycle descriptor, select the two distinct read-only String sources by their OPC UA identifiers.
+
+```json
+{
+  "hmi": {
+    "recipeDisplayBindings": {
+      "recipeName": "::Inspection:ActiveRecipe",
+      "productLabel": "::Inspection:ProductLabel"
+    }
+  }
+}
+```
+
+The cycle reviewer matches the smoke request's text expectations, the direct before and after reads and the initial and reopened widget text to the recorded recipe. It checks the compiled binding and String type, read-only access and Good quality. Read `cycleHmiReview.recipeDisplayReview` or its replay under `cycleArchiveReview` for the two values, widgets, recipe hash and session ID. Preserve labels such as `"0007"` as exact text. [Capture the HMI text observations](arsim-hmi-smoke.md#verify-read-only-text-on-both-hmi-loads)
+
 ### Check recipe continuity during inspection
 
 With br-studio 0.147.0 or later, set `verifyRecipeDuringInspection` with `recipeReadback`. Start the inspection leg with `inspectionBusy` clear for the active request and shuttle. Capture the first rise and record a fresh `recipeObservation` on each scan through the approved and acknowledged result for that inspection. The check includes both endpoints. Starting the capture while busy or missing the rise leaves the review incomplete. [CSV recipe mapping](cycle-scan-capture.md#record-the-recipe-from-the-start-of-inspection)
