@@ -13,6 +13,7 @@ from .layout_svg import layout_svg_review
 from .launchpad_route import json_snapshot, launchpad_route_review
 from .monitor_queue import review_monitor_queues
 from .mptraffic_events import read_project_events
+from .ruc_review import review_ruc
 from .runtime_capture import CAPTURE_COPY
 from .station_trace import (
     MONITOR_CHECKPOINTS, SCAN_TIME, TRACE_LIMIT, TraceIssue, bound_launchpad_evidence, check_bound_leg, check_detections,
@@ -683,7 +684,7 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                              require_traffic_mapping_lines=require_traffic_mapping_lines,
                              captured_layout_review=layout, status_snapshot=status_snapshot,
                              environment_report_path=hmi_environment_report_path,
-                             require_recipe_display=require_hmi_recipe_display)
+                             review_recipe_binding=partial(review_ruc, project, job_directory) if require_hmi_recipe_display else None)
     if require_recipe_through_reopen:
         continuity = result["recipeContinuityReview"]
         hmi = report.get("cycleHmiReview", {})

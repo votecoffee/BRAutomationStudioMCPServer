@@ -1154,6 +1154,8 @@ def markdown_recipe_display(report, text):
     lines = [f"- HMI recipe display {text(display['state'])}"]
     for role, row in display["values"].items():
         lines.append(f"  - {text(role)} {text(row['value'])} · Widget {text(row['widget'])} · Node {text(row['identifier'])}")
+        if readback := row.get("bindingReadback"):
+            lines.append(f"    - Saved and compiled binding matched · Source SHA-256 {text(readback['snapshotSha256'])}")
     return lines
 
 

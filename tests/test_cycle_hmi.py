@@ -1,4 +1,5 @@
 from copy import deepcopy
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -8,8 +9,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from br_automation_studio.cycle_hmi import (
-    bind_session_scan_capture, check_cycle_hmi, check_layout_svg_pairing, check_session_receipt, review_cycle_hmi,
-    hmi_run, status_run,
+    bind_session_scan_capture, check_cycle_hmi, check_layout_svg_pairing, check_recipe_display_binding,
+    check_session_receipt, hmi_run, review_cycle_hmi, status_run,
 )
 from br_automation_studio.cycle_trace import cycle_trace_review
 from br_automation_studio.operations import InvalidRequest, execute
@@ -57,11 +58,13 @@ class CycleHmiTest(unittest.TestCase):
                          "result": {"rucReview": self.ruc, "arsimSmoke": self.smoke, "diagnostics": [],
                                     "evidence": "arsim_loopback_status"}}
 
-    def check(self, require_capture=False, assembly_route=None, *, require_hold=False, recipe_display=None):
+    def check(self, require_capture=False, assembly_route=None, *, require_hold=False, recipe_display=None,
+              verify_recipe_binding=None):
         checked = {}
         check_cycle_hmi(self.cycle, self.trace, self.ruc, self.document, checked,
                         require_session_capture=require_capture, require_hold_through_reopen=require_hold,
-                        assembly_route=assembly_route, recipe_display=recipe_display)
+                        assembly_route=assembly_route, recipe_display=recipe_display,
+                        verify_recipe_binding=verify_recipe_binding)
         return checked
 
     def test_matching_synthetic_capture_retains_request_and_order(self):
@@ -599,14 +602,25 @@ class CycleHmiTest(unittest.TestCase):
         identifiers = self.trace["hmi"]["recipeDisplayBindings"] = {
             "recipeName": "::Station:RecipeName", "productLabel": "::Station:ProductLabel",
         }
-        compiled = self.hmi["bindingReview"]["compiled"] | {"dataType": "i=12", "accessLevel": "0x01"}
+        compiled = self.hmi["bindingReview"]["compiled"] | {
+            "dataType": "i=12", "accessLevel": "0x01", "binding": "RUC/Display.binding",
+        }
+        binding_reads = {}
         for role, identifier in identifiers.items():
             widget = f"Output_{role}"
+            binding = {
+                "state": "matched", "visualizationId": "Panel", "contentId": "Output", "widgetId": role,
+                "domId": widget, "compiled": dict(compiled), "stringIdentifier": identifier,
+                "saved": {"binding": "Physical/Display.binding", "iecDeclaration": {"expectedDataType": "i=12"}},
+            }
+            snapshot = {"sha256": "d" * 64}
             self.hmi["statusBindingReviews"].append({
-                "bindingReview": {"state": "matched", "domId": widget, "compiled": dict(compiled),
-                                  "stringIdentifier": identifier, "saved": {"iecDeclaration": {"expectedDataType": "i=12"}}},
-                "expectedValue": recipe[role], "archive": self.ruc["archive"],
+                "bindingReview": binding, "snapshot": snapshot, "expectedValue": recipe[role], "archive": self.ruc["archive"],
             })
+            binding_reads[identifier] = {
+                "evidence": "ruc_binding_readback", "rucReview": deepcopy(self.ruc), "diagnostics": [],
+                "bindingReview": deepcopy(binding), "snapshot": deepcopy(snapshot),
+            }
             for window in ("opcUaBefore", "opcUaAfter"):
                 self.hmi[window]["statusValues"][identifier] = {
                     "nodeId": f"ns=6;s={identifier}", "variantType": "String", "value": recipe[role],
@@ -615,14 +629,30 @@ class CycleHmiTest(unittest.TestCase):
             for document in ("initial", "reopened"):
                 self.hmi["browser"][document]["statusValues"][widget] = recipe[role]
 
-        display = self.check(recipe_display=recipe)["recipeDisplayReview"]
+        def review_binding(target):
+            self.assertTrue(target.require_default and target.verify_iec_type)
+            self.assertEqual(target.visualization, "Panel")
+            return binding_reads[target.identifier]
+
+        verify_binding = partial(check_recipe_display_binding, review_binding, self.ruc)
+        display = self.check(recipe_display=recipe, verify_recipe_binding=verify_binding)["recipeDisplayReview"]
         self.assertEqual(display["state"], "matched")
         self.assertEqual(display["recipeReadbackSha256"], "c" * 64)
         self.assertEqual(display["sessionId"], self.trace["hmi"]["sessionId"])
         label = display["values"]["productLabel"]
         self.assertEqual((label["value"], label["variantType"]), ("0007", "String"))
+        self.assertEqual(label["bindingReadback"], {
+            "state": "matched", "snapshotSha256": "d" * 64, "packageSha256": self.ruc["archive"]["sha256"],
+            "savedBinding": "Physical/Display.binding", "compiledBinding": "RUC/Display.binding",
+        })
 
+        recorded = self.hmi["statusBindingReviews"][-1]
         cases = [
+            (recorded["bindingReview"]["compiled"], "binding", "RUC/Alternate.binding",
+             "cycle_hmi_recipe_display_binding_readback"),
+            (recorded["snapshot"], "sha256", "e" * 64, "cycle_hmi_recipe_display_binding_readback"),
+            (binding_reads[identifiers["productLabel"]]["rucReview"], "planSha256", "f" * 64,
+             "cycle_hmi_recipe_display_binding_readback"),
             (self.hmi["statusBindingReviews"][-1], "expectedValue", "7", "cycle_hmi_recipe_display_mismatch"),
             (self.hmi["opcUaBefore"]["statusValues"][identifiers["productLabel"]], "value", "7",
              "cycle_hmi_recipe_display_mismatch"),
@@ -638,7 +668,7 @@ class CycleHmiTest(unittest.TestCase):
                 fields[key] = value
                 try:
                     with self.assertRaises(TraceIssue) as issue:
-                        self.check(recipe_display=recipe)
+                        self.check(recipe_display=recipe, verify_recipe_binding=verify_binding)
                     self.assertEqual(issue.exception.code, code)
                 finally:
                     fields[key] = original

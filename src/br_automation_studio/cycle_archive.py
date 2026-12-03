@@ -271,6 +271,11 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                             or displayed["recipeReadbackSha256"] != expected["sha256"]
                             or any(displayed["values"][role]["value"] != recipe[role] for role in RECIPE_DISPLAY_ROLES)):
                         raise ValueError("The HMI recipe display replay differs from the archived recipe or cycle session")
+                    for role in RECIPE_DISPLAY_ROLES:
+                        readback = displayed["values"][role]["bindingReadback"]
+                        if (readback["state"] != "matched" or readback["packageSha256"] != cycle["rucReview"]["archive"]["sha256"]
+                                or not DIGEST.fullmatch(readback["snapshotSha256"])):
+                            raise ValueError("The HMI recipe display replay needs binding readbacks for the archived package")
                     result["recipeDisplayReview"] = displayed
         result.update(state="issues" if "issues" in statuses else "partial" if "partial" in statuses else "matched",
                       captureKind=cycle.get("cycleHmiReview", {}).get("captureKind"),

@@ -1,10 +1,11 @@
 """Correlate a selected cycle's next hold with a completed loopback status report."""
 
+from functools import partial
 from pathlib import Path
 import re
 
 from .arsim_smoke import HOST
-from .binding_review import BINDING_FIELDS
+from .binding_review import BINDING_FIELDS, BindingTarget
 from .browser_smoke import ASSEMBLY_WIDGET, http_status, layout_asset_paths, numeric_text, traffic_mapping_observation
 from .hmi_smoke import HELD_STATUS_ROLES, check_samples
 from .json_io import json_snapshot
@@ -184,7 +185,7 @@ def check_heartbeat(hmi, witness, heartbeat, result):
         raise TraceIssue("cycle_hmi_hold_order", "The next hold heartbeat must be at or before the last direct pre-browser sample")
 
 
-def check_status_role(hmi, package, role, identifier, expected, widgets):
+def check_status_role(hmi, package, role, identifier, expected, widgets, *, verify_binding=None):
     text = isinstance(expected, str)
     binding_code = "cycle_hmi_recipe_display_binding" if text else "cycle_hmi_binding_mismatch"
     value_code = "cycle_hmi_recipe_display" if text else "cycle_hmi_status"
@@ -226,10 +227,34 @@ def check_status_role(hmi, package, role, identifier, expected, widgets):
         observed = shown if text else numeric_text(shown)
         if observed != expected:
             raise TraceIssue(f"{value_code}_mismatch", f"{role} differs from {subject} in the {document} page")
-    return {"identifier": identifier, "widget": widget, "value": expected, "variantType": variant_type}
+    result = {"identifier": identifier, "widget": widget, "value": expected, "variantType": variant_type}
+    if verify_binding is not None:
+        result["bindingReadback"] = verify_binding(role, review)
+    return result
 
 
-def check_recipe_display(hmi, witness, recipe, widgets, result):
+def check_recipe_display_binding(review_binding, ruc, role, recorded):
+    code = "cycle_hmi_recipe_display_binding_readback"
+    selected = recorded["bindingReview"]
+    fields = [selected.get(field) for field in BINDING_FIELDS]
+    if not all(isinstance(value, str) and value.strip() for value in fields):
+        raise TraceIssue(code, f"The {role} observation needs the saved visualization, content, widget and PLC identifier")
+    current = review_binding(BindingTarget(*fields, require_default=True, verify_iec_type=True))
+    fresh_ruc = current["rucReview"]
+    if (current["evidence"] != "ruc_binding_readback" or current["diagnostics"]
+            or fresh_ruc["sourceMatched"] is not True
+            or any(fresh_ruc[key] != ruc[key] for key in ("jobId", "planSha256", "archive"))):
+        detail = next((item["message"] for item in current["diagnostics"]),
+                      "The binding review did not verify the selected build and RUC.")
+        raise TraceIssue(code, f"Could not verify the {role} binding against the saved project and RUC. {detail}")
+    if current["bindingReview"] != selected or current["snapshot"] != recorded.get("snapshot"):
+        raise TraceIssue(code, f"The retained {role} binding or source snapshot differs from the saved project and RUC")
+    return {"state": "matched", "snapshotSha256": current["snapshot"]["sha256"],
+            "packageSha256": fresh_ruc["archive"]["sha256"],
+            "savedBinding": selected["saved"]["binding"], "compiledBinding": selected["compiled"]["binding"]}
+
+
+def check_recipe_display(hmi, witness, recipe, widgets, result, verify_binding):
     review = result["recipeDisplayReview"] = {
         "state": "issues", "recipeReadbackSha256": recipe["receipt"]["sha256"],
         "sessionId": result["sessionId"], "values": {},
@@ -242,7 +267,8 @@ def check_recipe_display(hmi, witness, recipe, widgets, result):
         raise TraceIssue("cycle_hmi_recipe_display_bindings",
                          "Supply separate hmi.recipeDisplayBindings identifiers for recipeName and productLabel")
     for role in RECIPE_DISPLAY_ROLES:
-        review["values"][role] = check_status_role(hmi, result["packageSha256"], role, bindings[role], recipe[role], widgets)
+        review["values"][role] = check_status_role(hmi, result["packageSha256"], role, bindings[role], recipe[role],
+                                                   widgets, verify_binding=verify_binding)
     review["state"] = "matched"
 
 
@@ -466,7 +492,7 @@ def pair_layout_geometry(ruc, smoke, reviewed, result):
 
 def check_cycle_hmi(cycle, trace, ruc, document, result, *, require_session_capture=False,
                     require_hold_through_reopen=False, assembly_route=None, require_traffic_mapping_lines=False,
-                    recipe_display=None):
+                    recipe_display=None, verify_recipe_binding=None):
     hmi, witness, reviewed = check_run(document, ruc, trace, result)
     check_session_capture(hmi, cycle, result, require_session_capture)
     identifiers = witness["bindings"]
@@ -494,7 +520,9 @@ def check_cycle_hmi(cycle, trace, ruc, document, result, *, require_session_capt
     for role in HELD_STATUS_ROLES:
         checked[role] = check_status_role(hmi, result["packageSha256"], role, identifiers[role], expected[role], widgets)
     if recipe_display is not None:
-        check_recipe_display(hmi, witness, recipe_display, widgets, result)
+        if verify_recipe_binding is None:
+            raise ValueError("Recipe display review needs a saved and compiled binding check")
+        check_recipe_display(hmi, witness, recipe_display, widgets, result, verify_recipe_binding)
     if assembly_route is not None:
         check_assembly_widget(ruc, reviewed, hmi["browser"], assembly_route, result)
         if require_traffic_mapping_lines:
@@ -526,7 +554,7 @@ def check_environment_file(path, expected, *, required):
 def review_cycle_hmi(report, trace, path, *, require_session_capture=False, require_assembly_widget=False,
                      require_traffic_mapping_lines=False,
                      require_hold_through_reopen=False, layout_report_path=None, captured_layout_review=None,
-                     status_snapshot=None, environment_report_path=None, require_recipe_display=False):
+                     status_snapshot=None, environment_report_path=None, review_recipe_binding=None):
     result = report["cycleHmiReview"]
     evidence_path = path
     try:
@@ -537,10 +565,14 @@ def review_cycle_hmi(report, trace, path, *, require_session_capture=False, requ
         check_widget = (require_assembly_widget or require_traffic_mapping_lines
                         or layout_report_path is not None or captured_layout_review is not None)
         assembly_route = report["routeReview"] if check_widget else None
+        recipe, verify_binding = None, None
+        if review_recipe_binding is not None:
+            recipe = report["stationReview"]["recipeReadback"]
+            verify_binding = partial(check_recipe_display_binding, review_recipe_binding, ruc)
         check_cycle_hmi(report["cycleTraceReview"], trace, ruc, document, result,
                         require_session_capture=require_session_capture, require_hold_through_reopen=require_hold_through_reopen,
                         assembly_route=assembly_route, require_traffic_mapping_lines=require_traffic_mapping_lines,
-                        recipe_display=report["stationReview"]["recipeReadback"] if require_recipe_display else None)
+                        recipe_display=recipe, verify_recipe_binding=verify_binding)
         environment = result.get("environmentReport")
         if environment_report_path is not None or environment is not None:
             evidence_path = environment_report_path or Path(result["statusReport"]["path"]).with_name(
