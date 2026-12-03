@@ -23,6 +23,12 @@ from .station_trace import (
 HOLD_FIELDS = ("station", "requestId", "shuttleId", "held", "release", "resultAccepted")
 BUILD_HASH_FIELDS = ("launchPadSha256", "rucSha256")
 RELEASE_TOTAL_EVENTS = ("release", "releaseDone", "arrival")
+RECIPE_CONTINUITY_WINDOWS = (
+    ("verifyRecipeDuringInspection", "inspectionRecipeReview"),
+    ("verifyRecipeFromResult", "resultRecipeReview"),
+    ("verifyRecipeThroughTransfer", "transferRecipeReview"),
+    ("verifyRecipeThroughHold", "holdRecipeReview"),
+)
 
 
 def check_return(trace, outbound, inbound, result):
@@ -397,6 +403,42 @@ def check_hold_recipe(trace, recipe, cycle):
     check_recipe_window(rows, recipe, result, "held", "cycle_recipe_held_sample")
 
 
+def recipe_continuity_summary(cycle, hmi):
+    outbound, hold = cycle["outbound"], cycle["nextHold"]
+    release, = outbound["releaseScans"]
+    coverage = hmi["holdCoverage"]
+    boundaries = (outbound["firstInspectionBusyScan"], outbound["acceptedResultScan"], release,
+                  hold["scan"], coverage["lastHoldScan"])
+    requests = (outbound["requestId"], outbound["requestId"], hold["requestId"], hold["requestId"])
+    windows = [cycle[key] for _, key in RECIPE_CONTINUITY_WINDOWS]
+    fields = ("shuttleId", "name", "productLabel", "recipeReadbackSha256")
+    identity = {key: windows[0][key] for key in fields}
+    if boundaries[0] <= outbound["firstScan"]:
+        raise ValueError("Recipe continuity must begin at a witnessed inspection start")
+    if identity["shuttleId"] != outbound["shuttleId"] or hold["shuttleId"] != outbound["shuttleId"]:
+        raise ValueError("Recipe continuity must cover the inspected shuttle and the same shuttle in the next hold")
+    for window, first, last, request in zip(windows, boundaries, boundaries[1:], requests):
+        if (window["state"] != "matched" or last < first
+                or (window["firstScan"], window["lastScan"], window["checkedScans"], window["requestId"])
+                != (first, last, last - first + 1, request)
+                or any(window[key] != identity[key] for key in fields)):
+            raise ValueError("The recipe windows must match the same recipe and join at the accepted result, Release and next hold")
+    scan_sha = cycle["scanCapture"]["sha256"]
+    if (hmi["state"] != "matched" or hmi["scanCapture"]["state"] != "matched"
+            or hmi["scanCapture"]["sha256"] != scan_sha or coverage["state"] != "matched"
+            or coverage["lastHoldHeartbeat"] < coverage["directAfterLast"]):
+        raise ValueError("Recipe continuity must use the retained scan through the last direct heartbeat after HMI reopen")
+    first, accepted, release, held, last = boundaries
+    return {
+        "state": "matched", **identity, "firstScan": first, "acceptedResultScan": accepted, "releaseScan": release,
+        "nextHoldScan": held, "lastScan": last, "checkedScans": last - first + 1,
+        "inspectionRequestId": outbound["requestId"], "nextHoldRequestId": hold["requestId"],
+        "sessionId": hmi["sessionId"], "sessionReceiptSha256": hmi["sessionReceipt"]["sha256"],
+        "scanCaptureSha256": scan_sha, "lastHoldHeartbeat": coverage["lastHoldHeartbeat"],
+        "directAfterLast": coverage["directAfterLast"],
+    }
+
+
 def check_return_positions(report, trace, tolerance_um, cycle, *, max_position_sample_age_us=None):
     returned = cycle["returnLeg"]
     by_scan = {row["scan"]: row for row in trace["returnLeg"]["scans"]}
@@ -457,10 +499,17 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                        require_traffic_mapping_lines=False, require_hmi_session_receipt=False, recipe_readback=None,
                        verify_recipe_at_release=False, verify_recipe_at_next_hold=False,
                        verify_recipe_through_hold=False, verify_recipe_through_transfer=False,
-                       verify_recipe_from_result=False, verify_recipe_during_inspection=False):
+                       verify_recipe_from_result=False, verify_recipe_during_inspection=False,
+                       require_recipe_through_reopen=False):
+    if require_recipe_through_reopen:
+        require_hmi_session_receipt = require_session_capture = require_hold_through_reopen = True
+        verify_recipe_during_inspection = verify_recipe_from_result = True
+        verify_recipe_through_transfer = verify_recipe_through_hold = True
     report = launchpad_route_review(project, configuration, cpu, manager_id, lpj, readback, name_map, job_directory,
                                     include_stations=True, recipe_readback=recipe_readback)
     result = report["cycleTraceReview"] = {"state": "not_checked", "sourceStation": source_station}
+    if require_recipe_through_reopen:
+        result["recipeContinuityReview"] = {"state": "not_checked"}
     if hmi_status_path is not None:
         report["cycleHmiReview"] = {"state": "not_checked"}
     if report["diagnostics"] or report["stationReview"]["state"] != "read":
@@ -633,4 +682,20 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                              require_traffic_mapping_lines=require_traffic_mapping_lines,
                              captured_layout_review=layout, status_snapshot=status_snapshot,
                              environment_report_path=hmi_environment_report_path)
+    if require_recipe_through_reopen:
+        continuity = result["recipeContinuityReview"]
+        hmi = report.get("cycleHmiReview", {})
+        if result["state"] != "matched":
+            continuity.update(state=result["state"], phase=result.get("phase"))
+        elif hmi.get("state") != "matched":
+            continuity.update(state=hmi.get("state", "incomplete"), phase="hmi_reopen")
+        else:
+            try:
+                result["recipeContinuityReview"] = recipe_continuity_summary(result, hmi)
+            except (KeyError, TypeError, ValueError) as error:
+                continuity.update(state="issues", phase="recipe_continuity")
+                result["state"] = "issues"
+                report["diagnostics"].append({"scope": "cycle_trace", "severity": "error",
+                                              "code": "cycle_recipe_continuity_mismatch", "path": trace_path.as_posix(),
+                                              "message": str(error)})
     return report

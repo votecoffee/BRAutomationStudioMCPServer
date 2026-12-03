@@ -5,6 +5,7 @@ from shutil import copyfileobj
 
 from .arsim_smoke import SESSION_RECEIPT
 from .browser_smoke import LAYOUT_ASSET_DIRECTORY
+from .cycle_trace import RECIPE_CONTINUITY_WINDOWS, recipe_continuity_summary
 from .json_io import read_json
 from .launchpad_build import RETAINED
 from .native_build import (RETAINED_ENVIRONMENT_REPORT, RETAINED_SIMULATION_PREFLIGHT_REPORT,
@@ -211,13 +212,11 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                 raise ValueError("The replayed recipe readback differs from the archived file")
             result["recipeReadback"] = {key: recipe[key] for key in ("source", "recipeName", "productLabel",
                                                                   "inspectionStation", "receipt")}
-            for option, key in (("verifyRecipeDuringInspection", "inspectionRecipeReview"),
-                                ("verifyRecipeFromResult", "resultRecipeReview"),
-                                ("verifyRecipeAtRelease", "releaseRecipeReview"),
-                                ("verifyRecipeAtNextHold", "nextHoldRecipeReview"),
-                                ("verifyRecipeThroughTransfer", "transferRecipeReview"),
-                                ("verifyRecipeThroughHold", "holdRecipeReview")):
-                if cycle_args.get(option):
+            reopen_required = cycle_args.get("requireRecipeThroughReopen", False)
+            recipe_checks = (*RECIPE_CONTINUITY_WINDOWS, ("verifyRecipeAtRelease", "releaseRecipeReview"),
+                             ("verifyRecipeAtNextHold", "nextHoldRecipeReview"))
+            for option, key in recipe_checks:
+                if cycle_args.get(option) or (reopen_required and (option, key) in RECIPE_CONTINUITY_WINDOWS):
                     witness = cycle["cycleTraceReview"][key]
                     if witness["state"] != "matched" or witness["recipeReadbackSha256"] != expected["sha256"]:
                         raise ValueError("The replayed recipe observation must match the archived recipe readback")
@@ -252,6 +251,18 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                     window["firstScan"], window["lastScan"], window["rows"],
                 ):
                     raise ValueError("The recipe and held-status replays must cover the same held scans")
+            if reopen_required:
+                trace, hmi = cycle["cycleTraceReview"], cycle["cycleHmiReview"]
+                summary = recipe_continuity_summary(trace, hmi)
+                window = hold["window"]
+                if (summary != trace["recipeContinuityReview"] or summary["recipeReadbackSha256"] != expected["sha256"]
+                        or summary["sessionId"] != hold["sessionId"] or summary["sessionId"] != smoke.get("sessionId")
+                        or summary["sessionReceiptSha256"] != hold["sessionReceipt"]["sha256"]
+                        or summary["scanCaptureSha256"] != hold["scanCapture"]["sha256"]
+                        or summary["lastHoldHeartbeat"] != window["lastHeartbeat"]
+                        or summary["directAfterLast"] != window["directAfterLast"]):
+                    raise ValueError("The recipe continuity summary must match the held-status replay and its session evidence")
+                result["recipeContinuityReview"] = summary
         result.update(state="issues" if "issues" in statuses else "partial" if "partial" in statuses else "matched",
                       captureKind=cycle.get("cycleHmiReview", {}).get("captureKind"),
                       sessionId=smoke.get("sessionId"), holdWindow=hold.get("window"))

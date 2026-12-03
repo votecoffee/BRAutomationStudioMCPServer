@@ -1115,6 +1115,16 @@ def markdown_held_scan(review, text):
 
 def markdown_recipe_observations(report, text):
     lines = []
+    if continuity := report.get("recipeContinuityReview"):
+        state = continuity["state"]
+        line = f"- Recipe continuity through HMI reopen {text(state)}"
+        if state == "matched":
+            line += (f" · {text(continuity['checkedScans'])} PLC scans · {text(continuity['firstScan'])}–{text(continuity['lastScan'])}"
+                     f" · Shuttle {text(continuity['shuttleId'])} · Requests {text(continuity['inspectionRequestId'])}"
+                     f" → {text(continuity['nextHoldRequestId'])}")
+        elif continuity.get("phase"):
+            line += f" · Phase {text(continuity['phase'])}"
+        lines.append(line)
     for key, label, scan_key in (("releaseRecipeReview", "Release", "releaseScan"),
                                  ("nextHoldRecipeReview", "next hold", "nextHoldScan")):
         if recipe := report.get(key):

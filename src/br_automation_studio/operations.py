@@ -357,6 +357,9 @@ def run_station_trace_review(arguments, request_directory):
 
 def run_cycle_trace_review(arguments, request_directory):
     status_report = arguments.get("hmiStatusReport")
+    require_recipe_through_reopen = arguments.get("requireRecipeThroughReopen", False)
+    if require_recipe_through_reopen and (not status_report or "recipeReadback" not in arguments):
+        raise InvalidRequest("requireRecipeThroughReopen needs recipeReadback and hmiStatusReport")
     require_session_receipt = arguments.get("requireHmiSessionReceipt", False)
     if require_session_receipt and not status_report:
         raise InvalidRequest("requireHmiSessionReceipt needs hmiStatusReport")
@@ -429,6 +432,7 @@ def run_cycle_trace_review(arguments, request_directory):
                               verify_recipe_through_transfer=verify_recipe_through_transfer,
                               verify_recipe_from_result=verify_recipe_from_result,
                               verify_recipe_during_inspection=verify_recipe_during_inspection,
+                              require_recipe_through_reopen=require_recipe_through_reopen,
                               hmi_environment_report_path=request_directory / environment_report if environment_report else None,
                               scan_csv_path=request_directory / scan_csv if scan_csv else None,
                               require_session_capture=require_capture, expected_motion=expected_release_motion(arguments),
@@ -952,6 +956,8 @@ CYCLE_TRACE_REVIEW = Operation(
         "trace": {"type": "string", "minLength": 1,
                   "description": "Normalized cycle trace or cycle trace descriptor for CSV samples."},
         "recipeReadback": LAUNCHPAD_STATION_REVIEW.arguments["recipeReadback"],
+        "requireRecipeThroughReopen": {"type": "boolean", "default": False,
+                                       "description": "Require continuous PLC recipe evidence from inspection start through the held scans covering the same-session HMI reopen."},
         "verifyRecipeDuringInspection": {"type": "boolean", "default": False,
                                           "description": "Match the active recipe and shuttle label from the first inspectionBusy rise through the accepted result."},
         "verifyRecipeFromResult": {"type": "boolean", "default": False,

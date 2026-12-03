@@ -72,6 +72,12 @@ Set `maxReleaseToNextHoldScans` when the rehearsal has an approved upper limit i
 
 With br-studio 0.141.0 or later, pass `recipeReadback` in the cycle request to compare a recorded fixed recipe against the cycle's compiled station paths. Use the same LaunchPad files, selected CPU, manager and RUC that produced `stationReview.recipeReadbackTarget` in the station review. The recorded inspection station must agree with `sourceStation`. Read `stationReview.recipeReadback` for the receipt SHA-256, recipe name and label, recorded source, and per-station checks. [Recorded fixed recipe format](launchpad-station-review.md#compare-a-recorded-fixed-recipe)
 
+### Require continuous recipe evidence through the reopen
+
+With br-studio 0.148.0 or later, set `requireRecipeThroughReopen` with `recipeReadback` and `hmiStatusReport`. Keep the original `session.json` and retained `scan-capture.csv` beside the HMI response. The option runs all four recipe windows and requires the same-session held scans through the final direct heartbeat after reopen. It uses the captured `inspectionBusy` rise as the start.
+
+Read `cycleTraceReview.recipeContinuityReview` for the unique PLC scan count, inspection and next-hold requests, shared milestone scans, session ID and evidence hashes. A failed required check leaves the combined review incomplete or in issues and identifies the phase. Portable archive review rebuilds the same summary and matches the session, scan bytes and final heartbeat to the independent held-status replay. [CSV recipe fields](cycle-scan-capture.md#record-the-recipe-from-the-start-of-inspection)
+
 ### Check recipe continuity during inspection
 
 With br-studio 0.147.0 or later, set `verifyRecipeDuringInspection` with `recipeReadback`. Start the inspection leg with `inspectionBusy` clear for the active request and shuttle. Capture the first rise and record a fresh `recipeObservation` on each scan through the approved and acknowledged result for that inspection. The check includes both endpoints. Starting the capture while busy or missing the rise leaves the review incomplete. [CSV recipe mapping](cycle-scan-capture.md#record-the-recipe-from-the-start-of-inspection)

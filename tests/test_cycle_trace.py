@@ -14,6 +14,7 @@ from br_automation_studio.cycle_trace import (
     bind_cycle_build, check_adjacent_scan, check_cycle, check_hold_recipe, check_inspection_recipe,
     check_next_hold_recipe, check_position_time_handoff,
     check_release_recipe, check_release_total, check_result_recipe, check_return_positions, check_transfer_recipe,
+    recipe_continuity_summary,
 )
 from br_automation_studio.station_trace import ARRIVAL, FLAGS, MONITOR_CHECKPOINTS, POSITION_TIME, SCAN_TIME, TraceIssue
 
@@ -530,6 +531,40 @@ class CycleTraceTest(unittest.TestCase):
             check_result_recipe(trace["inspectionLeg"], recipe, view)
         self.assertEqual(missing.exception.code, "cycle_recipe_result_sample_missing")
         self.assertEqual(view["resultRecipeReview"]["failedScan"], 11)
+
+    def test_recipe_continuity_counts_joined_scans_and_requires_hmi_coverage(self):
+        identity = {"shuttleId": 3, "name": "Inspection", "productLabel": "0007", "recipeReadbackSha256": "a" * 64}
+        cycle = {
+            "outbound": {"firstScan": 9, "firstInspectionBusyScan": 10, "acceptedResultScan": 11,
+                         "releaseScans": [12], "requestId": 12, "shuttleId": 3},
+            "nextHold": {"scan": 18, "requestId": 13, "shuttleId": 3},
+            "scanCapture": {"sha256": "b" * 64},
+        }
+        for key, first, last, request in (
+            ("inspectionRecipeReview", 10, 11, 12), ("resultRecipeReview", 11, 12, 12),
+            ("transferRecipeReview", 12, 18, 13), ("holdRecipeReview", 18, 20, 13),
+        ):
+            cycle[key] = {"state": "matched", **identity, "firstScan": first, "lastScan": last,
+                          "checkedScans": last - first + 1, "requestId": request}
+        hmi = {
+            "state": "matched", "sessionId": "example", "sessionReceipt": {"sha256": "c" * 64},
+            "scanCapture": {"state": "matched", "sha256": "b" * 64},
+            "holdCoverage": {"state": "matched", "lastHoldScan": 20, "lastHoldHeartbeat": 100, "directAfterLast": 100},
+        }
+        summary = recipe_continuity_summary(cycle, hmi)
+        self.assertEqual((summary["firstScan"], summary["lastScan"], summary["checkedScans"]), (10, 20, 11))
+        self.assertEqual((summary["inspectionRequestId"], summary["nextHoldRequestId"]), (12, 13))
+        self.assertEqual(summary["sessionReceiptSha256"], "c" * 64)
+
+        for key, change in (("firstScan", 13), ("checkedScans", 8), ("productLabel", "7"), ("requestId", 12)):
+            with self.subTest(field=key):
+                altered = deepcopy(cycle)
+                altered["transferRecipeReview"][key] = change
+                with self.assertRaisesRegex(ValueError, "recipe windows must match"):
+                    recipe_continuity_summary(altered, hmi)
+        hmi["holdCoverage"]["directAfterLast"] = 101
+        with self.assertRaisesRegex(ValueError, "last direct heartbeat"):
+            recipe_continuity_summary(cycle, hmi)
 
     def test_recipe_transfer_checks_both_legs_and_counts_shared_scans_once(self):
         capture, columns, rows = self.scan_csv()

@@ -252,6 +252,8 @@ When the build pins the saved-project simulation preflight, use br-studio 0.123.
 
 Copy the [cycle request](../../../examples/inspection-cycle/cycle-review.json) and [held-status request](../../../examples/inspection-cycle/hold-review.json) into the run root under the names above. Replace the example project filename, Traffic Manager and source station. The cycle template selects the strict same-session checks for a supported one-way Assembly6D route. Preserve any additional command, counter, clock or position checks from the original cycle request by carrying their options into the copied request.
 
+For a fixed-recipe run, set `recipeReadback` and `requireRecipeThroughReopen` in the cycle request. The combined review checks the recipe from the witnessed inspection start through the retained held scans covering the HMI reopen. It records the accepted result, Release, next hold and total unique scans. Keep the recipe JSON with the run. [Combined recipe review](cycle-trace-review.md#require-continuous-recipe-evidence-through-the-reopen)
+
 From the run directory, save the two review responses alongside the requests.
 
 ```powershell
@@ -293,6 +295,7 @@ With br-studio 0.133.0 or later, `expectedInventoryFile` selects the saved per-f
 | Status | `result.arsimSmoke.sessionId`, retained scan SHA-256, both browser documents and cleanup |
 | Geometry | `result.layoutSvgReview.state`, assembly and manager, `statusCapture`, both SVG hashes, requested line and label results |
 | Cycle | `result.cycleTraceReview.state` and phase, derived hashes in `buildBinding`, milestone intervals in `scanTiming`, requested motion and release count checks |
+| Fixed recipe when requested | `result.cycleTraceReview.recipeContinuityReview` and the matching `result.cycleArchiveReview.recipeContinuityReview` |
 | Same-run HMI | `result.cycleHmiReview.state`, `sessionReceipt`, `scanCapture`, `holdCoverage`, `assemblyWidget`, `trafficMappings` and `layoutGeometry` |
 
 Record an incomplete scan window or unsupported SVG format with its diagnostic and the last accepted evidence. Keep the JSON receipts alongside the exact files they reference. The first rehearsal handoff covers the saved project, compiled build and observed simulation. Record hardware observations separately if they are later collected.
