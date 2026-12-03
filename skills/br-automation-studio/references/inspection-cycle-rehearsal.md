@@ -195,6 +195,26 @@ Set `inspectionLeg.captureKind` to `"synthetic"` for scripted station observatio
 
 In the AS4.12 fixture with Automation Runtime J4.93 and mapp 6D 2.2.0, the PLC published 161 records, including 150 consecutive held scans. The focused review matched all 11 distinct browser and direct OPC UA heartbeat observations. Both browser documents showed all five mapping lines, and the cycle review matched the line endpoints and traffic label anchors in the two archived SVGs.
 
+## Create the portable archive
+
+With br-studio 0.131.0 or later, use the completed run's saved cycle request as the input to `cycle_archive_create`. Choose a new output directory outside the saved project and native build job. Paths in the original cycle request resolve from that file's directory.
+
+```json
+{
+  "schemaVersion": 1,
+  "workspace": "inspection-cycle",
+  "operation": "cycle_archive_create",
+  "arguments": {
+    "cycleRequest": "cycle-review-request.json",
+    "archiveDirectory": "handoff"
+  }
+}
+```
+
+Run the request with `br-studio run --request <archive-create-request.json>`. The command copies the saved source, build and capture inputs, preserves the recorded evidence bytes, and writes `cycle-review-request.json` with relative paths. It verifies both offline replays and reports the inventory SHA-256. Use the generated `archive-request.json` when replaying the copied directory elsewhere.
+
+The destination must be unused. A stopped copy can leave files in the new directory for diagnosis. Check `cycleArchiveCreate` for the destination and `cycleArchiveReview.state` for the result before using the handoff. [Verify the portable archive](#verify-the-portable-archive)
+
 ## Replay a relocated run
 
 Copy the complete saved project read set, the retained build job and the HMI session evidence into one directory. Keep the saved project filename and the paths inside the build job, including the archive path in `job.json`. Keep the status response, its original `session.json`, scan CSV and two SVGs together. Preserve the saved evidence bytes when changing directories. Change the paths in the review requests to select the copied files.

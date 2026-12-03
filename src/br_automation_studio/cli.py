@@ -25,6 +25,10 @@ def markdown(response):
     if archive := report.get("cycleArchiveReview"):
         lines = ["# Portable inspection-cycle archive", "", f"- State **{text(archive['state'])}**",
                  f"- Inputs inventoried {len(archive['files'])}"]
+        if creation := report.get("cycleArchiveCreate"):
+            lines.append(f"- Archive directory {text(creation['directory'])}")
+            if request := creation.get("archiveRequest"):
+                lines.append(f"- Replay request {text(request)}")
         for name, state in archive["replays"].items():
             lines.append(f"- {text(name.title())} replay {text(state)}")
         if digest := archive.get("inventorySha256"):

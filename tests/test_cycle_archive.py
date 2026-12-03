@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
 
-from br_automation_studio.cycle_archive import cycle_archive_review
+from br_automation_studio.cycle_archive import cycle_archive_create, cycle_archive_review
 from br_automation_studio.native_build import write_json
 
 
@@ -36,4 +36,18 @@ class CycleArchiveTest(unittest.TestCase):
             execute = Mock()
             report = cycle_archive_review(request, execute)
             self.assertIn("Select a saved cycle_trace_review", report["diagnostics"][0]["message"])
+            execute.assert_not_called()
+
+    def test_creation_leaves_existing_destination_untouched(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            existing = root / "archive"
+            existing.mkdir()
+            original = existing / "archive-request.json"
+            original.write_bytes(b"existing receipt")
+            execute = Mock()
+            report = cycle_archive_create(root / "cycle-request.json", existing, execute)
+            self.assertFalse(report["cycleArchiveCreate"]["created"])
+            self.assertIn("unused archive directory", report["diagnostics"][0]["message"])
+            self.assertEqual(original.read_bytes(), b"existing receipt")
             execute.assert_not_called()

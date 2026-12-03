@@ -1,13 +1,14 @@
 """Inventory a portable inspection-cycle run and qualify its offline replay."""
 
 from pathlib import Path
+from shutil import copyfileobj
 
 from .arsim_smoke import SESSION_RECEIPT
 from .browser_smoke import LAYOUT_ASSET_DIRECTORY
 from .json_io import read_json
 from .launchpad_build import RETAINED
 from .native_build import (RETAINED_ENVIRONMENT_REPORT, RETAINED_SIMULATION_PREFLIGHT_REPORT,
-                           check_source, fingerprint, identity, source_tree)
+                           check_source, fingerprint, identity, source_tree, stage_inputs, write_json)
 from .ruc_review import RECEIPT_LIMIT
 from .runtime_capture import CAPTURE_COPY
 from .station_trace import TRACE_LIMIT
@@ -15,6 +16,7 @@ from .station_trace import TRACE_LIMIT
 REQUEST_LIMIT = 1024 * 1024
 PATH_ARGUMENTS = ("project", "jobDirectory", "trace", "hmiStatusReport", "launchPadProject", "launchPadReadback",
                   "nameMap", "scanCsv", "hmiEnvironmentReport", "hmiLayoutSvgReport")
+ARCHIVE_ERRORS = (AttributeError, KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError)
 
 
 class ArchiveInventory:
@@ -78,19 +80,23 @@ def collect_session(inventory, status, directory, manifest):
     return smoke
 
 
+def read_cycle_request(path):
+    request = read_json(path, REQUEST_LIMIT)
+    if request["operation"] != "cycle_trace_review":
+        raise ValueError("Select a saved cycle_trace_review request")
+    if any(field not in request["arguments"] for field in PATH_ARGUMENTS[:6]):
+        raise ValueError("The cycle request needs a project, job, trace, HMI and both LaunchPad files")
+    return request
+
+
 def cycle_archive_review(cycle_request, execute):
     root = cycle_request.parent.resolve()
     inventory = ArchiveInventory(root)
     result = {"state": "issues", "root": str(root), "files": [], "replays": {}}
     report = {"cycleArchiveReview": result, "diagnostics": [], "evidence": "saved_archive_inventory"}
     try:
-        request = read_json(inventory.collect(cycle_request.name), REQUEST_LIMIT)
-        if request["operation"] != "cycle_trace_review":
-            raise ValueError("Select a saved cycle_trace_review request at the archive root")
+        request = read_cycle_request(inventory.collect(cycle_request.name))
         args = request["arguments"]
-        required_paths = PATH_ARGUMENTS[:6]
-        if any(field not in args for field in required_paths):
-            raise ValueError("The cycle request needs a project, job, trace, HMI and both LaunchPad files")
         paths = {}
         for key in PATH_ARGUMENTS:
             if key in args:
@@ -126,10 +132,98 @@ def cycle_archive_review(cycle_request, execute):
         result.update(state="issues" if "issues" in statuses else "partial" if "partial" in statuses else "matched",
                       captureKind=cycle.get("cycleHmiReview", {}).get("captureKind"),
                       sessionId=smoke.get("sessionId"), holdWindow=hold.get("window"))
-    except (AttributeError, KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError) as error:
+    except ARCHIVE_ERRORS as error:
         report["diagnostics"].append({"severity": "error", "scope": "cycle_archive", "code": "cycle_archive_input",
                                       "path": cycle_request.name, "message": str(error)})
     result["files"] = sorted(inventory.files.values(), key=lambda row: row["path"])
     if result["state"] == "matched":
         result["inventorySha256"] = identity(result["files"])
     return report
+
+
+def cycle_archive_create(cycle_request, destination, execute):
+    creation = {"directory": str(destination), "created": False}
+    try:
+        destination = destination.resolve()
+        creation["directory"] = str(destination)
+        if destination.exists():
+            raise ValueError("Select an unused archive directory")
+        check_source(cycle_request, False)
+        request = read_cycle_request(cycle_request)
+        args = request["arguments"]
+        paths = {key: cycle_request.parent / args[key] for key in PATH_ARGUMENTS if key in args}
+        for key, path in paths.items():
+            check_source(path, key == "jobDirectory")
+        paths = {key: path.resolve() for key, path in paths.items()}
+        project = paths["project"]
+        job = paths["jobDirectory"]
+        status = paths["hmiStatusReport"]
+        if any(destination.is_relative_to(root) for root in (project.parent, job)):
+            raise ValueError("Select an archive directory outside the saved project and build job")
+
+        job_inputs, session_inputs = ArchiveInventory(job), ArchiveInventory(status.parent)
+        manifest = collect_job(job_inputs, Path("."))
+        smoke = collect_session(session_inputs, status, Path("."), manifest)
+        tree = source_tree(project.parent)
+        if tree != manifest["inputs"] or project.name != manifest["project"]:
+            raise ValueError("The saved project differs from the native build inputs")
+
+        copies = {}
+
+        def add(source, target, record=None):
+            if record is None:
+                check_source(source, False)
+                expected = (source.stat().st_size, fingerprint(source))
+            else:
+                expected = (record["bytes"], record["sha256"])
+            if target in copies and copies[target][1] != expected:
+                raise ValueError(f"Different source bytes selected for {target.as_posix()}")
+            copies.setdefault(target, (source, expected))
+
+        for inputs, prefix in ((job_inputs, Path("build-job")), (session_inputs, Path("evidence"))):
+            for relative, record in inputs.files.items():
+                add(inputs.root / relative, prefix / relative, record)
+
+        targets = {
+            "project": Path("source-project", project.name), "jobDirectory": Path("build-job"),
+            "trace": Path("evidence/cycle-trace.json"), "hmiStatusReport": Path("evidence/status-response.json"),
+            "launchPadProject": Path("build-job") / RETAINED["project"],
+            "launchPadReadback": Path("build-job") / RETAINED["readback"],
+            "nameMap": Path("build-job") / RETAINED["nameMap"],
+            "scanCsv": Path("evidence") / CAPTURE_COPY,
+            "hmiEnvironmentReport": Path("evidence") / RETAINED_ENVIRONMENT_REPORT,
+            "hmiLayoutSvgReport": Path("evidence/layout-review.json"),
+        }
+        for key, source in paths.items():
+            if key not in ("project", "jobDirectory"):
+                add(source, targets[key])
+        if smoke.get("environmentReport") and "hmiEnvironmentReport" not in paths:
+            companion = session_inputs.path(RETAINED_ENVIRONMENT_REPORT)
+            add(status.parent / companion, targets["hmiEnvironmentReport"])
+
+        destination.mkdir(parents=True)
+        creation["created"] = True
+        stage_inputs({"sourceRoot": str(project.parent), "inputs": tree}, destination / "source-project")
+        for relative, (source, expected) in copies.items():
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with source.open("rb") as incoming, target.open("xb") as outgoing:
+                copyfileobj(incoming, outgoing, length=1024 * 1024)
+            if (target.stat().st_size, fingerprint(target)) != expected:
+                raise ValueError(f"Source changed while copying {relative.as_posix()}")
+
+        cycle = destination / "cycle-review-request.json"
+        write_json(cycle, request | {"arguments": args | {key: targets[key].as_posix() for key in paths}})
+        replay = destination / "archive-request.json"
+        write_json(replay, {"schemaVersion": 1, "workspace": request["workspace"], "operation": "cycle_archive_review",
+                            "arguments": {"cycleRequest": cycle.name}})
+        creation["archiveRequest"] = str(replay)
+        report = cycle_archive_review(cycle, execute)
+        report["cycleArchiveCreate"] = creation
+        return report
+    except ARCHIVE_ERRORS as error:
+        return {"cycleArchiveCreate": creation,
+                "cycleArchiveReview": {"state": "issues", "root": str(destination), "files": [], "replays": {}},
+                "diagnostics": [{"severity": "error", "scope": "cycle_archive", "code": "cycle_archive_create",
+                                 "path": str(destination), "message": str(error)}],
+                "evidence": "saved_archive_inventory"}
