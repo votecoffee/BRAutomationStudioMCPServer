@@ -129,6 +129,10 @@ Use `cycleHmiReview.state` for the pairing outcome. A failed pairing yields `iss
 
 A status response recorded with br-studio 0.91.0 or later can carry the workstation package report identity from its native build. The paired cycle review checks the recorded identity against the current RUC review and keeps a match in `cycleHmiReview.environmentReport`. Older responses still pair by their verified plan, RUC and session identities. [ARsim session retention](arsim-smoke.md#keep-the-workstation-review-with-the-session)
 
+### Recheck the archived HMI bindings
+
+With br-studio 0.129.0 or later, when the selected build pins the startup heartbeat or held-status bindings, offline review compares the archived HMI evidence with the bindings read from the RUC. It checks the role, widget, PLC identifier and compiled binding details before using the session to derive scan inputs. The cycle and focused held-status reviews report `cycle_hmi_build_binding_mismatch` when a receipt differs. An SVG review using the HMI response also checks the applicable pinned bindings. [Pin the held-status bindings](native-build.md#pin-the-held-status-bindings)
+
 ### Rehash the retained workstation report
 
 With br-studio 0.92.0 or later, put `simulation-environment.json` beside the completed `hmiStatusReport` that records its hash. Cycle review compares the file bytes with the hash matched to the RUC. Use `hmiEnvironmentReport` to require the same check from a different path. The explicit path requires a status response that records the workstation report.

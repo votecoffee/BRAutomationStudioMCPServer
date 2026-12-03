@@ -155,6 +155,8 @@ The review uses `session.json`, `scan-capture.csv` and `layout-assets/` beside t
 
 For a focused hold and HMI check with br-studio 0.120.0 or later, pass this same descriptor as `cycleTrace` to `held_status_scan_review`. It rehashes the complete retained CSV and matches the selected held scans to each browser and direct OPC UA heartbeat. Use the full cycle review for release, arrival and return. [Select the hold from the complete CSV](plc-scan-file-publisher.md#select-the-hold-from-a-complete-cycle-csv)
 
+With br-studio 0.129.0 or later, both reviews compare the archived heartbeat and role mappings against any bindings pinned in the RUC before using the HMI evidence. [Archived HMI binding checks](cycle-trace-review.md#recheck-the-archived-hmi-bindings)
+
 | Check | Request inputs | Evidence needed |
 | --- | --- | --- |
 | Release setpoints | `expectedExitVelocityMps` and `expectedExitAccelerationMps2` as decimal strings | Both inputs sampled on the Release edge and a RUC with pinned motion limits |

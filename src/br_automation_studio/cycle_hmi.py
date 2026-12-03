@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 from .arsim_smoke import HOST
+from .binding_review import BINDING_FIELDS
 from .browser_smoke import ASSEMBLY_WIDGET, http_status, layout_asset_paths, numeric_text, traffic_mapping_observation
 from .hmi_smoke import HELD_STATUS_ROLES, check_samples
 from .json_io import json_snapshot
@@ -26,6 +27,34 @@ def good_status(code):
 def read_only(node):
     return all(type(node.get(key)) is int and node[key] == CURRENT_READ
                for key in ("accessLevel", "userAccessLevel"))
+
+
+def matches_pinned_binding(observed, pinned):
+    fields = (*BINDING_FIELDS, "domId", "state", "compiled")
+    return isinstance(observed, dict) and all(observed.get(field) == pinned[field] for field in fields)
+
+
+def check_pinned_bindings(ruc, archived, hmi, *, combined, code):
+    if any(archived.get(field) != ruc.get(field) for field in ("heartbeatBinding", "heldStatusBindings")):
+        raise TraceIssue(code, "The archived HMI report and selected RUC identify different pinned HMI bindings")
+    heartbeat = ruc.get("heartbeatBinding")
+    if heartbeat is not None and not matches_pinned_binding(hmi.get("bindingReview"), heartbeat):
+        raise TraceIssue(code, "The HMI session heartbeat differs from the pinned RUC binding")
+    statuses = ruc.get("heldStatusBindings")
+    if combined or statuses is None:
+        return
+    rows = hmi.get("statusBindingReviews")
+    if not isinstance(rows, list) or len(rows) != len(statuses):
+        raise TraceIssue(code, "The HMI session needs one observation for each pinned held-status binding")
+    seen = set()
+    for row in rows:
+        role = row.get("role") if isinstance(row, dict) else None
+        if not isinstance(role, str) or role not in statuses or role in seen:
+            raise TraceIssue(code, "The HMI session needs the distinct held-status roles pinned in the RUC")
+        if (row.get("archive") != ruc["archive"]
+                or not matches_pinned_binding(row.get("bindingReview"), statuses[role])):
+            raise TraceIssue(code, f"The HMI session's {role} differs from its pinned RUC binding")
+        seen.add(role)
 
 
 def hmi_run(document, ruc, *, combined=False):
@@ -58,6 +87,7 @@ def hmi_run(document, ruc, *, combined=False):
                          f"The {name} and the selected RUC must identify the same saved-project simulation preflight")
     if smoke["state"] != "complete" or smoke["cleanup"] != "empty" or smoke["hmi"]["state"] != "complete":
         raise ValueError("The ARsim runtime and HMI check must complete with verified cleanup")
+    check_pinned_bindings(ruc, reviewed, smoke["hmi"], combined=combined, code=f"{diagnostic}_build_binding_mismatch")
     return reviewed, smoke
 
 

@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 from br_automation_studio.cycle_hmi import (
     bind_session_scan_capture, check_cycle_hmi, check_layout_svg_pairing, check_session_receipt, review_cycle_hmi,
+    hmi_run, status_run,
 )
 from br_automation_studio.cycle_trace import cycle_trace_review
 from br_automation_studio.operations import InvalidRequest, execute
@@ -75,6 +76,38 @@ class CycleHmiTest(unittest.TestCase):
         with self.assertRaises(TraceIssue) as issue:
             self.check(require_capture=True)
         self.assertEqual(issue.exception.code, "cycle_hmi_scan_capture_missing")
+
+    def test_archived_status_roles_and_compiled_evidence_must_match_the_pinned_ruc(self):
+        heartbeat = self.hmi["bindingReview"]
+        heartbeat.update(visualizationId="Panel", contentId="Overview", widgetId="Pulse")
+        rows = self.hmi["statusBindingReviews"]
+        for role, row in zip(self.trace["hmi"]["bindings"], rows):
+            row["role"] = role
+            row["bindingReview"].update(visualizationId="Panel", contentId="Overview", widgetId=role)
+        self.ruc["heartbeatBinding"] = deepcopy(heartbeat)
+        self.ruc["heldStatusBindings"] = {row["role"]: deepcopy(row["bindingReview"]) for row in rows}
+        self.document["result"]["rucReview"] = deepcopy(self.ruc)
+        self.assertEqual(self.check()["status"]["requestId"]["value"], 13)
+
+        for target, field, replacement in (
+            (self.document["result"]["rucReview"], "heldStatusBindings", {}),
+            (heartbeat, "widgetId", "Alternate"),
+            (rows[0], "role", rows[1]["role"]),
+            (rows[0]["bindingReview"], "compiled", {"dataType": "i=7"}),
+        ):
+            with self.subTest(field=field):
+                previous = target[field]
+                target[field] = replacement
+                with self.assertRaises(TraceIssue) as issue:
+                    status_run(self.document, self.ruc)
+                self.assertEqual(issue.exception.code, "cycle_hmi_build_binding_mismatch")
+                target[field] = previous
+
+        # A combined HMI run still qualifies the pinned heartbeat on its own.
+        self.document["operation"] = "arsim_hmi_smoke"
+        self.document["result"]["evidence"] = "arsim_loopback_hmi"
+        del self.hmi["statusBindingReviews"]
+        self.assertEqual(hmi_run(self.document, self.ruc, combined=True)[1], self.smoke)
 
     def test_session_receipt_rejects_missing_or_changed_data_before_scan_identity_is_derived(self):
         with TemporaryDirectory(dir=os.environ.get("BR_STUDIO_TEST_SCRATCH")) as scratch:
