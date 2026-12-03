@@ -80,6 +80,10 @@ For a counter of release attempts, count the low-to-high Release transition once
 
 In the AS4.12 / J4.93 synthetic rehearsal, the PLC published 0.5 m/s and 4 m/s² at Release scan 103 and incremented the attempt counter from zero to one once. The RUC matched the saved in-plane assembly limits of 0.75 m/s and 8 m/s². The count held at one through the HMI reopen. The replay flagged a different expected acceleration and a ReleaseDone counter milestone. Moving the commands to the following scan left the Release-edge check incomplete.
 
+## Record the recipe on the Release scan
+
+For `verifyRecipeAtRelease`, map the PLC observation to `inspection.recipeObservation.sampleScan`, `inspection.recipeObservation.shuttleId`, `inspection.recipeObservation.active`, `inspection.recipeObservation.name` and `inspection.recipeObservation.productLabel`. Use exact text for the name and label, including any leading zeros in the label. The matched observation goes on the same scan row as the rising Release flag. Other rows may leave these cells blank. [Match the recipe on the Release scan](cycle-trace-review.md#match-the-recipe-on-the-release-scan)
+
 ## Check station positions in the scan file
 
 Map the five optional position columns to the recorded PLC sample fields and set `positionToleranceMicrometres` in the cycle review request. Check the source position on the Release edge and the destination position on the accepted arrival scan. Use the position sample's own scan index and shuttle ID. Preserve coordinate text in metres and the sample validity flag. Blank values are permitted where the capture provides no observation. Read `cycleTraceReview.scanCapture.positionColumns` for the selected headers and `cycleTraceReview.outbound.positionReview` for the comparison. [Position checks and required RUC evidence](station-trace-review.md#check-position-at-the-two-station-events)

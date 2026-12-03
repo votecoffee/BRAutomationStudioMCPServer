@@ -364,6 +364,9 @@ def run_cycle_trace_review(arguments, request_directory):
     if environment_report and not status_report:
         raise InvalidRequest("hmiEnvironmentReport needs hmiStatusReport")
     scan_csv = arguments.get("scanCsv")
+    verify_recipe_at_release = arguments.get("verifyRecipeAtRelease", False)
+    if verify_recipe_at_release and "recipeReadback" not in arguments:
+        raise InvalidRequest("verifyRecipeAtRelease needs recipeReadback for the active recipe and product label")
     release_total_event = arguments.get("releaseTotalEvent")
     if release_total_event is not None and release_total_event not in RELEASE_TOTAL_EVENTS:
         raise InvalidRequest(f"releaseTotalEvent must be one of {', '.join(RELEASE_TOTAL_EVENTS)}")
@@ -412,6 +415,7 @@ def run_cycle_trace_review(arguments, request_directory):
                               hmi_status_path=request_directory / status_report if status_report else None,
                               require_hmi_session_receipt=require_session_receipt,
                               recipe_readback=report_path(arguments, request_directory, "recipeReadback"),
+                              verify_recipe_at_release=verify_recipe_at_release,
                               hmi_environment_report_path=request_directory / environment_report if environment_report else None,
                               scan_csv_path=request_directory / scan_csv if scan_csv else None,
                               require_session_capture=require_capture, expected_motion=expected_release_motion(arguments),
@@ -935,6 +939,8 @@ CYCLE_TRACE_REVIEW = Operation(
         "trace": {"type": "string", "minLength": 1,
                   "description": "Normalized cycle trace or cycle trace descriptor for CSV samples."},
         "recipeReadback": LAUNCHPAD_STATION_REVIEW.arguments["recipeReadback"],
+        "verifyRecipeAtRelease": {"type": "boolean", "default": False,
+                                  "description": "Match the same-scan active recipe and shuttle label to recipeReadback."},
         "scanCsv": {"type": "string", "minLength": 1,
                     "description": "Recorded PLC scans. Strict review defaults to scan-capture.csv beside hmiStatusReport."},
         "hmiStatusReport": {"type": "string", "minLength": 1,

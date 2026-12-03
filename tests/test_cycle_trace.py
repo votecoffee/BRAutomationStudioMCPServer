@@ -7,9 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from br_automation_studio.cycle_capture import FIELDS, HOLD_HMI, materialize_cycle
+from br_automation_studio.cycle_capture import FIELDS, HOLD_HMI, RECIPE_COLUMNS, materialize_cycle
 from br_automation_studio.cycle_trace import (
-    bind_cycle_build, check_adjacent_scan, check_cycle, check_position_time_handoff, check_release_total,
+    bind_cycle_build, check_adjacent_scan, check_cycle, check_position_time_handoff, check_release_recipe, check_release_total,
     check_return_positions,
 )
 from br_automation_studio.station_trace import ARRIVAL, FLAGS, MONITOR_CHECKPOINTS, POSITION_TIME, SCAN_TIME, TraceIssue
@@ -374,6 +374,48 @@ class CycleTraceTest(unittest.TestCase):
                                        verify_release_total=verify_release_total)
             self.assertEqual(capture["sha256"], sha256(contents).hexdigest())
             return result, capture
+
+    def test_recipe_observation_must_match_the_exact_release_scan(self):
+        capture, columns, rows = self.scan_csv()
+        recipe = {"recipeName": "Inspection, vertical", "productLabel": "0007", "receipt": {"sha256": "e" * 64}}
+        expected = {"sampleScan": 12, "shuttleId": 3, "active": True, "name": recipe["recipeName"],
+                    "productLabel": recipe["productLabel"]}
+        headers = {role: f"Recipe {field}" for role, field in zip(RECIPE_COLUMNS, expected)}
+        capture["scanCapture"]["columns"] = headers
+        buffer = StringIO(newline="")
+        writer = csv.DictWriter(buffer, fieldnames=[*columns, *headers.values()])
+        writer.writeheader()
+        for row in rows:
+            sample = ({headers[role]: value for role, value in zip(RECIPE_COLUMNS, expected.values())}
+                      if row["scan"] == 12 else {})
+            writer.writerow(row | sample)
+        raw = buffer.getvalue().encode("utf-8")
+        capture["scanCapture"]["sha256"] = sha256(raw).hexdigest()
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "recipe.csv"
+            path.write_bytes(raw)
+            summary = {}
+            trace = materialize_cycle(capture, path, summary, verify_recipe_at_release=True)
+
+        cycle = self.run_cycle(trace)
+        check_release_recipe(trace["inspectionLeg"], recipe, cycle)
+        self.assertEqual(cycle["releaseRecipeReview"]["observed"], expected)
+        self.assertEqual(cycle["releaseRecipeReview"]["state"], "matched")
+        self.assertEqual(summary["recipeObservationColumns"], headers)
+
+        scans = trace["inspectionLeg"]["scans"]
+        for key, value in (("sampleScan", 11), ("shuttleId", 4), ("active", False), ("productLabel", "7")):
+            with self.subTest(field=key):
+                scans[2]["recipeObservation"] = expected | {key: value}
+                with self.assertRaises(TraceIssue) as failure:
+                    check_release_recipe(trace["inspectionLeg"], recipe, cycle)
+                self.assertEqual(failure.exception.code, "cycle_recipe_release_sample_mismatch")
+                self.assertEqual(cycle["releaseRecipeReview"]["mismatchedFields"], [key])
+        scans[1]["recipeObservation"] = scans[2].pop("recipeObservation")
+        with self.assertRaises(TraceIssue) as failure:
+            check_release_recipe(trace["inspectionLeg"], recipe, cycle)
+        self.assertEqual(failure.exception.code, "cycle_recipe_release_sample_missing")
+        self.assertEqual(cycle["releaseRecipeReview"]["state"], "incomplete")
 
     def test_column_mapped_csv_matches_json_cycle_and_keeps_the_hold_samples(self):
         trace, columns, rows = self.scan_csv()

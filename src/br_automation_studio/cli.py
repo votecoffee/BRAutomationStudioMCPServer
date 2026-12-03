@@ -34,6 +34,8 @@ def markdown(response):
         if recipe := archive.get("recipeReadback"):
             lines.append(f"- Recorded fixed recipe {text(recipe['recipeName'])} · Source {text(recipe['source'])}"
                          f" · SHA-256 {text(recipe['receipt']['sha256'])}")
+        if witness := archive.get("releaseRecipeReview"):
+            lines.extend(markdown_release_recipe(witness, text))
         if digest := archive.get("inventorySha256"):
             lines.append(f"- Inventory SHA-256 {digest}")
         if expected := archive.get("inventoryExpectation"):
@@ -1051,6 +1053,8 @@ def markdown_cycle_trace(cycle, text):
     if continuation := cycle.get("holdContinuation"):
         lines.append(f"- Hold continuity {text(continuation['state'])} · Checked through scan {continuation['lastScan']} "
                      f"of {continuation['throughScan']} · Last held heartbeat {continuation['lastHeartbeat']}")
+    if recipe := cycle.get("releaseRecipeReview"):
+        lines.extend(markdown_release_recipe(recipe, text))
     if release_total := cycle.get("releaseTotalReview"):
         lines.append(f"- Release total {text(release_total['state'])} · {text(release_total['event'])} scan {release_total['eventScan']} "
                      f"· Before {text(release_total.get('before'))} · At hold {text(release_total.get('atHold'))}")
@@ -1109,6 +1113,13 @@ def markdown_held_scan(review, text):
     for role, value in review.get("status", {}).items():
         lines.append(f"- {text(role)} {value['value']} · Widget {text(value['widget'])} · Node {text(value['identifier'])}")
     return lines
+
+
+def markdown_release_recipe(recipe, text):
+    observed = recipe.get("observed", {})
+    return [f"- Recipe at Release {text(recipe['state'])} · PLC scan {text(recipe['releaseScan'])}"
+            f" · Observed recipe {text(observed.get('name'))} · Product label {text(observed.get('productLabel'))}"
+            f" · Active {text(observed.get('active'))} · Shuttle {text(observed.get('shuttleId'))}"]
 
 
 def markdown_cycle_hmi(hmi, text):

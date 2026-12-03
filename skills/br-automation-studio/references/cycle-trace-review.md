@@ -72,7 +72,11 @@ Set `maxReleaseToNextHoldScans` when the rehearsal has an approved upper limit i
 
 With br-studio 0.141.0 or later, pass `recipeReadback` in the cycle request to compare a recorded fixed recipe against the cycle's compiled station paths. Use the same LaunchPad files, selected CPU, manager and RUC that produced `stationReview.recipeReadbackTarget` in the station review. The recorded inspection station must agree with `sourceStation`. Read `stationReview.recipeReadback` for the receipt SHA-256, recipe name and label, recorded source, and per-station checks. [Recorded fixed recipe format](launchpad-station-review.md#compare-a-recorded-fixed-recipe)
 
-The record describes the configured route and process. Observe the active recipe and product label during the version-matched runtime rehearsal to confirm which recipe ran. Keep the record with the cycle request. `cycle_archive_create` retains it for offline replay as `evidence/recipe-readback.json`.
+### Match the recipe on the Release scan
+
+With br-studio 0.142.0 or later, set `verifyRecipeAtRelease` with `recipeReadback`. On the Release row in `inspectionLeg.scans`, supply a `recipeObservation` object with the observed recipe `name`, `productLabel`, Boolean `active`, `shuttleId`, and `sampleScan`. The sample scan must equal the Release edge, the shuttle must match the inspected shuttle, and the active recipe name and label must match the readback. Record the label as text. The recipe comparison appears in `cycleTraceReview.releaseRecipeReview` with the recipe record hash. [CSV recipe columns](cycle-scan-capture.md#record-the-recipe-on-the-release-scan)
+
+Capture the named recipe's active state and the selected shuttle's label from the runtime. Keep the observation's original scan index and preserve the cycle's `captureKind`. Keep the record with the cycle request. `cycle_archive_create` retains it for offline replay as `evidence/recipe-readback.json`.
 
 ## Measure the cycle intervals with a recorded clock
 

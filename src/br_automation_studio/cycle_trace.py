@@ -284,6 +284,37 @@ def check_release_total(trace, cycle, event):
     result.update(state="matched", before=initial, atHold=hold["releaseTotal"])
 
 
+def check_release_recipe(inspection, recipe, cycle):
+    scan, = cycle["outbound"]["releaseScans"]
+    row = next(row for row in inspection["scans"] if row["scan"] == scan)
+    expected = {"sampleScan": scan, "shuttleId": inspection["shuttleId"], "active": True,
+                "name": recipe["recipeName"], "productLabel": recipe["productLabel"]}
+    result = cycle["releaseRecipeReview"] = {"state": "incomplete", "releaseScan": scan, "expected": expected,
+                                            "recipeReadbackSha256": recipe["receipt"]["sha256"]}
+    sample = row.get("recipeObservation")
+    if sample is None:
+        raise TraceIssue("cycle_recipe_release_sample_missing", f"Capture the active recipe at Release scan {scan}",
+                         "warning")
+    if not isinstance(sample, dict):
+        result["state"] = "issues"
+        raise TraceIssue("cycle_recipe_release_sample_invalid", f"Expected a recipe observation object at scan {scan}")
+    actual = result["observed"] = {key: sample.get(key) for key in expected}
+    missing = [key for key, value in actual.items() if value in (None, "")]
+    if missing:
+        raise TraceIssue("cycle_recipe_release_sample_missing",
+                         f"Recipe observation at Release scan {scan} lacks {', '.join(missing)}", "warning")
+    if (not integer(actual["sampleScan"]) or not integer(actual["shuttleId"], 1) or type(actual["active"]) is not bool
+            or not all(isinstance(actual[key], str) and actual[key].strip() for key in ("name", "productLabel"))):
+        result["state"] = "issues"
+        raise TraceIssue("cycle_recipe_release_sample_invalid", f"Invalid recipe observation fields at Release scan {scan}")
+    differences = [key for key, value in expected.items() if actual[key] != value]
+    if differences:
+        result.update(state="issues", mismatchedFields=differences)
+        raise TraceIssue("cycle_recipe_release_sample_mismatch",
+                         f"Recipe observation at Release scan {scan} differs in {', '.join(differences)}")
+    result["state"] = "matched"
+
+
 def check_return_positions(report, trace, tolerance_um, cycle, *, max_position_sample_age_us=None):
     returned = cycle["returnLeg"]
     by_scan = {row["scan"]: row for row in trace["returnLeg"]["scans"]}
@@ -341,7 +372,8 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                        captured_layout_checks=None, require_hold_through_reopen=False, release_total_event=None,
                        max_release_to_next_hold_scans=None, verify_scan_clock=False, max_position_sample_age_us=None,
                        max_release_to_next_hold_us=None, hmi_environment_report_path=None,
-                       require_traffic_mapping_lines=False, require_hmi_session_receipt=False, recipe_readback=None):
+                       require_traffic_mapping_lines=False, require_hmi_session_receipt=False, recipe_readback=None,
+                       verify_recipe_at_release=False):
     report = launchpad_route_review(project, configuration, cpu, manager_id, lpj, readback, name_map, job_directory,
                                     include_stations=True, recipe_readback=recipe_readback)
     result = report["cycleTraceReview"] = {"state": "not_checked", "sourceStation": source_station}
@@ -414,7 +446,7 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                 trace, scan_csv_path, result.setdefault("scanCapture", {}),
                 read_project_events=lambda: read_project_events(project, job_directory, report["rucReview"]),
                 verify_release_total=release_total_event is not None,
-                verify_scan_clock=verify_scan_clock,
+                verify_scan_clock=verify_scan_clock, verify_recipe_at_release=verify_recipe_at_release,
             )
             evidence_path = trace_path
         elif isinstance(trace, dict) and "scanCapture" in trace:
@@ -422,6 +454,10 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
         check_cycle(trace, identity, outbound, inbound, result,
                     max_release_to_next_hold_scans=max_release_to_next_hold_scans, verify_scan_clock=verify_scan_clock,
                     max_release_to_next_hold_us=max_release_to_next_hold_us)
+        if verify_recipe_at_release:
+            result["phase"] = "release_recipe"
+            evidence_path = scan_csv_path or trace_path
+            check_release_recipe(trace["inspectionLeg"], report["stationReview"]["recipeReadback"], result)
         if release_total_event is not None:
             result["phase"] = "release_total"
             evidence_path = scan_csv_path or trace_path

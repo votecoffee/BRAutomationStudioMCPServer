@@ -17,6 +17,8 @@ from .station_trace import (
 HOLD_RELEASE_TOTAL = "hold.releaseTotal"
 HOLD_HMI = ("hold.phase", HOLD_RELEASE_TOTAL, "hold.heartbeat")
 INSPECTION_MOTION = tuple(f"inspection.{field}" for field in RELEASE_MOTION_FIELDS)
+RECIPE_FIELDS = ("sampleScan", "shuttleId", "active", "name", "productLabel")
+RECIPE_COLUMNS = tuple(f"inspection.recipeObservation.{field}" for field in RECIPE_FIELDS)
 POSITION_COLUMNS = tuple(f"{phase}.{field}" for phase in ("inspection", "return", "hold")
                          for field in (*POSITION_FIELDS, POSITION_TIME))
 RESULT = ("requestId", "shuttleId", "acknowledged", "approved")
@@ -164,6 +166,21 @@ class Sample:
             }
         return row
 
+    def recipe_observation(self, roles):
+        values = {}
+        for role in roles:
+            field = role.rpartition(".")[2]
+            raw = self.get(role)
+            if raw == "":
+                continue
+            if field in ("sampleScan", "shuttleId"):
+                values[field] = self.number(role)
+            elif field == "active":
+                values[field] = self.flag(role)
+            else:
+                values[field] = raw
+        return values
+
     def returned(self, scan, slots, stations, events):
         row = {"scan": scan, "occupyingShuttleId": self.number("return.occupyingShuttleId") or None,
                "detections": self.detections("return", slots, stations, events)}
@@ -213,7 +230,7 @@ def scan_hold_range(capture):
 
 
 def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_release_total=False,
-                      verify_scan_clock=False):
+                      verify_scan_clock=False, verify_recipe_at_release=False):
     capture = trace.get("scanCapture") if isinstance(trace, dict) else None
     if not isinstance(capture, dict):
         raise ValueError("A CSV input needs a scanCapture object in the cycle trace")
@@ -277,11 +294,15 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
     read_scan_time = verify_scan_clock and scan_time_column in header
     if read_scan_time:
         required.add(SCAN_TIME)
-    if set(columns) - (required | {SCAN_TIME} | set(HOLD_HMI) | set(INSPECTION_MOTION) | set(POSITION_COLUMNS)):
+    known_optional = {SCAN_TIME, *HOLD_HMI, *INSPECTION_MOTION, *POSITION_COLUMNS, *RECIPE_COLUMNS}
+    if set(columns) - (required | known_optional):
         raise ValueError("scanCapture.columns refers to an unknown scan field")
     motion_columns = {role: columns.get(role, role) for role in INSPECTION_MOTION if role in columns or role in header}
     position_columns = {role: columns.get(role, role) for role in POSITION_COLUMNS if role in columns or role in header}
-    required.update(motion_columns)
+    recipe_columns = {}
+    if verify_recipe_at_release:
+        recipe_columns = {role: columns.get(role, role) for role in RECIPE_COLUMNS if role in columns or role in header}
+    required.update(motion_columns, recipe_columns)
     fields = {columns.get(role, role) for role in required}
     detect_status = ("hold.phase", "hold.heartbeat") if verify_release_total else HOLD_HMI
     status_fields = HOLD_HMI if extended_hold or any(columns.get(role, role) in header for role in detect_status) else ()
@@ -301,6 +322,8 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
         raise ValueError(f"Missing CSV columns: {', '.join(sorted(missing))}")
     if motion_columns:
         summary["releaseMotionColumns"] = motion_columns
+    if recipe_columns:
+        summary["recipeObservationColumns"] = recipe_columns
     if position_columns:
         summary["positionColumns"] = position_columns
     if verify_scan_clock:
@@ -331,6 +354,8 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
             if verify_release_total:
                 outbound["releaseTotal"] = row.number(HOLD_RELEASE_TOTAL)
             outbound.update({role.partition(".")[2]: row.get(role) for role in motion_columns})
+            if recipe_columns:
+                outbound["recipeObservation"] = row.recipe_observation(recipe_columns)
             outbound.update(row.position("inspection", position_columns))
             if checkpoints:
                 outbound.update({field: row.number(f"inspection.{field}") for field in MONITOR_CHECKPOINTS})
