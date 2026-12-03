@@ -67,6 +67,18 @@ class OpcUaSmokeTest(unittest.IsolatedAsyncioTestCase):
                 await inspect_counter(self.client, UA, Mock(), self.receipt)
         self.assertEqual(self.receipt["samples"], [])
 
+    async def test_text_status_preserves_leading_zeros_and_requires_a_scalar_string(self):
+        identifier = "::Pulse:ProductLabel"
+        expected = (StatusNode(identifier, "String", "0007"),)
+        self.receipt["namespaceIndex"] = 2
+        self.node.read_data_value.return_value = response("0007", "String")
+        await inspect_status(self.client, UA, Mock(), self.receipt, expected)
+        self.assertEqual(self.receipt["statusValues"][identifier]["value"], "0007")
+        for value in (response("7", "String"), response(7), response(["0007"], "String")):
+            with self.subTest(actual=value.Value.Value), self.assertRaises(ValueError):
+                self.node.read_data_value.return_value = value
+                await inspect_status(self.client, UA, Mock(), self.receipt, expected)
+
     async def test_status_reads_validate_quality_access_type_and_value(self):
         identifier = "::Pulse:Phase"
         expected = (StatusNode(identifier, "Int32", 10),)

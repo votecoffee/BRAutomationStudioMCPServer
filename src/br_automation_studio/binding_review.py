@@ -177,8 +177,9 @@ def saved_task_declaration(source, cpu, task, variable):
                 paths.append(path)
     path, row = one(((path, row) for path in paths for row in read_local_variables(source, path)
                      if row["name"].casefold() == variable.casefold()), program, f"local declaration for {variable!r}")
-    expected = IEC_NODE_TYPES.get(row["type"].upper())
-    require(expected is not None, path, f"Expected a directly declared numeric IEC scalar for {variable!r}")
+    declared = row["type"].upper()
+    expected = "i=12" if re.fullmatch(r"STRING(?:\s*\[\s*\d+\s*\])?", declared) else IEC_NODE_TYPES.get(declared)
+    require(expected is not None, path, f"Expected a directly declared numeric IEC scalar or STRING for {variable!r}")
     return {"taskClass": task_class, "taskAssignment": software.as_posix(), "program": program.as_posix(),
             "path": path.as_posix(), "sha256": source.sources[path.as_posix()], **row, "expectedDataType": expected}
 
@@ -352,8 +353,8 @@ class BindingTarget:
             root = unpack_xml(xml, map_member, "{http://opcfoundation.org/UA/2011/03/UANodeSet.xsd}UANodeSet")
             _, node = one(variable_matches(root, task, variable), map_member, f"compiled task variable {self.identifier!r}")
             compiled.update(nodeMap=map_member, dataType=node.get("DataType"), accessLevel=node.get("AccessLevel"))
-            require(re.fullmatch(r"i=(?:[2-9]|10|11)", compiled["dataType"] or "") and len(node) == 0,
-                    map_member, "Compiled variable is outside the supported scalar numeric node types")
+            require(compiled["dataType"] in (*IEC_NODE_TYPES.values(), "i=12") and len(node) == 0,
+                    map_member, "Compiled variable is outside the supported scalar numeric and String node types")
             require(compiled["accessLevel"] == "0x01", map_member, "Compiled variable access differs from CurrentRead alone")
             if self.verify_iec_type:
                 declaration = saved["iecDeclaration"]

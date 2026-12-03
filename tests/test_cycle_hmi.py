@@ -87,6 +87,8 @@ class CycleHmiTest(unittest.TestCase):
         self.ruc["heartbeatBinding"] = deepcopy(heartbeat)
         self.ruc["heldStatusBindings"] = {row["role"]: deepcopy(row["bindingReview"]) for row in rows}
         self.document["result"]["rucReview"] = deepcopy(self.ruc)
+        rows.append({"expectedValue": "0007", "archive": self.ruc["archive"],
+                         "bindingReview": {"stringIdentifier": "::Station:ProductLabel", "state": "matched"}})
         self.assertEqual(self.check()["status"]["requestId"]["value"], 13)
 
         for target, field, replacement in (

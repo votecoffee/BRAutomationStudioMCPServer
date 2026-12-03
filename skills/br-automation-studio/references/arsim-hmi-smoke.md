@@ -108,6 +108,12 @@ Set `minimumTrafficLabelGapCssPx` to enforce a project-selected space between th
 
 Set `minimumTrafficLabelEdgeClearanceCssPx` to enforce clearance from the widget and viewport edges on both page loads. [Edge clearance workflow](arsim-browser-smoke.md#check-clearance-from-the-widget-and-viewport-edges)
 
+## Verify read-only text on both HMI loads
+
+With br-studio 0.149.0 or later, add string-valued `expectedValue` entries to the runtime `statusBindingFile` for `arsim_status_smoke`. Use a directly declared PLC `STRING`, the default local OPC UA read-only exposure and a one-way `value` binding to a text display such as mapp View `TextOutput`. Each text entry needs its own widget and node. The four integer held-status entries keep their role labels and build pins.
+
+For a product label such as `"0007"`, use that exact JSON string. The tool verifies the saved declaration and compiled `i=12` node, reads Good, scalar `String` values before and after the browser run, and compares exact text in both documents. The report records the binding, direct values and displayed text under `arsimSmoke.hmi`. [Saved and compiled binding checks](ruc-binding-review.md#verify-the-saved-iec-type)
+
 ## Read the evidence
 
 1. Confirm the binding, compiled default visualization, 6D configuration and rendered Assembly6D links belong to the same completed build. A binding or default visualization mismatch stops before runtime materialization.

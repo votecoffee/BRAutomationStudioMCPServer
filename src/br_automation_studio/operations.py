@@ -761,7 +761,7 @@ BINDING_SELECTION = {
     "stringIdentifier": {"type": "string", "minLength": 1, "description": "Expected V1 OPC UA ::Task:Variable identifier."},
 }
 STATUS_BINDING_FILE = {"type": "string", "minLength": 1,
-                       "description": "JSON file with expected numeric widget bindings."}
+                       "description": "JSON file with expected integer or text widget bindings."}
 BUILD_PLAN = Operation(
     name="build_plan",
     summary="Pin an offline AS4 PC_any simulation build to the source and installation read sets.",
@@ -1181,7 +1181,7 @@ ARSIM_HMI_SMOKE = Operation(
 )
 ARSIM_STATUS_SMOKE = Operation(
     name="arsim_status_smoke",
-    summary="Verify read-only numeric HMI status and an advancing counter before and after reopening.",
+    summary="Verify read-only integer and text HMI status and an advancing counter before and after reopening.",
     arguments={
         **ARSIM_HMI_SMOKE.arguments,
         "statusBindingFile": STATUS_BINDING_FILE,

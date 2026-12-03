@@ -44,17 +44,22 @@ def check_pinned_bindings(ruc, archived, hmi, *, combined, code):
     if combined or statuses is None:
         return
     rows = hmi.get("statusBindingReviews")
-    if not isinstance(rows, list) or len(rows) != len(statuses):
+    if not isinstance(rows, list):
         raise TraceIssue(code, "The HMI session needs one observation for each pinned held-status binding")
     seen = set()
     for row in rows:
-        role = row.get("role") if isinstance(row, dict) else None
+        if not isinstance(row, dict) or row.get("archive") != ruc["archive"]:
+            raise TraceIssue(code, "The HMI session status observations must identify the selected RUC")
+        if "role" not in row:
+            continue
+        role = row["role"]
         if not isinstance(role, str) or role not in statuses or role in seen:
             raise TraceIssue(code, "The HMI session needs the distinct held-status roles pinned in the RUC")
-        if (row.get("archive") != ruc["archive"]
-                or not matches_pinned_binding(row.get("bindingReview"), statuses[role])):
+        if not matches_pinned_binding(row.get("bindingReview"), statuses[role]):
             raise TraceIssue(code, f"The HMI session's {role} differs from its pinned RUC binding")
         seen.add(role)
+    if seen != statuses.keys():
+        raise TraceIssue(code, "The HMI session needs one observation for each pinned held-status binding")
 
 
 def hmi_run(document, ruc, *, combined=False):

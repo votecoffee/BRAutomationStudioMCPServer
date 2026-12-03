@@ -22,13 +22,14 @@ def resolve_namespace(namespaces, uri):
     return matches[0]
 
 
-def good_scalar(data):
+def good_scalar(data, scalar_type=int):
     status = data.StatusCode
     if status is None or not status.is_good():
         raise ValueError(f"OPC UA returned a value without Good quality ({status})")
     variant = data.Value
-    if variant is None or variant.is_array or type(variant.Value) is not int:
-        raise ValueError("OPC UA returned a value other than a scalar integer")
+    if variant is None or variant.is_array or type(variant.Value) is not scalar_type:
+        kind = "string" if scalar_type is str else "integer"
+        raise ValueError(f"OPC UA returned a value other than a scalar {kind}")
     return variant.Value, variant.VariantType.name
 
 
@@ -83,7 +84,7 @@ async def inspect_counter(client, ua, guard, receipt, expected_status=(), *, wai
 class StatusNode:
     identifier: str
     variant_type: str
-    expected: int
+    expected: int | str
 
 
 async def inspect_status(client, ua, guard, receipt, expected_nodes, *, wait=False):
@@ -99,7 +100,7 @@ async def inspect_status(client, ua, guard, receipt, expected_nodes, *, wait=Fal
         for expected, record, node in nodes:
             guard()
             response = await node.read_data_value()
-            value, variant = good_scalar(response)
+            value, variant = good_scalar(response, type(expected.expected))
             stamp = response.SourceTimestamp
             record.update(value=value, variantType=variant, statusCode=response.StatusCode.value,
                           sourceTimestamp=stamp.isoformat() if stamp is not None else None)

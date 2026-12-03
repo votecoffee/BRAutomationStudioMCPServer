@@ -60,11 +60,12 @@ class HmiSmokeTest(unittest.TestCase):
     def test_status_smoke_keeps_an_explicit_role_with_its_reviewed_binding(self):
         target = BindingTarget("Default", "Main", "Heartbeat", "::Status:Heartbeat")
         first = {"widgetId": "Request", "stringIdentifier": "::Status:Request", "expectedValue": 7, "role": "requestId"}
-        extra = {"widgetId": "Extra", "stringIdentifier": "::Status:Extra", "expectedValue": 7}
+        extra = {"widgetId": "Extra", "stringIdentifier": "::Status:Extra", "expectedValue": "0007"}
         document = {"schemaVersion": 1, "bindings": [first, extra]}
         with patch("br_automation_studio.hmi_smoke.read_json", return_value=document):
             bindings = read_status_bindings(None, target)
         self.assertEqual([binding.role for binding in bindings], ["requestId", None])
+        self.assertEqual(bindings[1].expected, "0007")
 
         def review(project, job, binding):
             return {"evidence": "ruc_binding_readback", "rucReview": {"archive": {"sha256": "a" * 64}}, "snapshot": {},
@@ -74,6 +75,7 @@ class HmiSmokeTest(unittest.TestCase):
             first, second = probe.status_bindings
             self.assertEqual((first["role"], first["bindingReview"]["stringIdentifier"]), ("requestId", "::Status:Request"))
             self.assertNotIn("role", second)
+            self.assertEqual(second["expectedValue"], "0007")
             self.assertFalse(probe.browser.check_assembly)
             self.assertIsNone(keywords["start_widget"])
             return {}
@@ -81,6 +83,12 @@ class HmiSmokeTest(unittest.TestCase):
         with (patch("br_automation_studio.hmi_smoke.review_ruc", side_effect=review),
               patch("br_automation_studio.hmi_smoke.arsim_smoke", side_effect=smoke)):
             arsim_hmi_smoke(None, None, None, None, 30, target, None, None, 30, 20, status_bindings=bindings)
+
+        document["bindings"][0] = first | {"expectedValue": "7"}
+        with (patch("br_automation_studio.hmi_smoke.read_json", return_value=document),
+              self.assertRaisesRegex(ValueError, "Held-status roles need integer")):
+            read_status_bindings(None, target)
+        document["bindings"][0] = first
 
         for rejected in ("requestId", "station", None):
             with self.subTest(role=rejected):

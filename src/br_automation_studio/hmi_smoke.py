@@ -34,7 +34,7 @@ def check_samples(before, browser, after, expected_type, comparison):
 class StatusBinding:
     widget: str
     identifier: str
-    expected: int
+    expected: int | str
     role: str | None = None
 
 
@@ -56,14 +56,19 @@ def read_status_bindings(path, counter):
         widget, identifier, expected = (row[key] for key in ("widgetId", "stringIdentifier", "expectedValue"))
         if not all(isinstance(value, str) and value.strip() and "\0" not in value for value in (widget, identifier)):
             raise ValueError("Status widget and node names must be nonempty strings")
-        if type(expected) is not int or abs(expected) > 2**53 - 1:
-            raise ValueError("Expected a status integer within the browser's exact integer range")
+        if type(expected) is int:
+            if abs(expected) > 2**53 - 1:
+                raise ValueError("Expected a status integer within the browser's exact integer range")
+        elif not isinstance(expected, str) or not expected.strip() or "\0" in expected:
+            raise ValueError("Expected a status integer or a nonempty text value")
         if widget in widgets or identifier in identifiers:
             raise ValueError("Select distinct status widgets and OPC UA identifiers, separate from the counter")
         role = row.get("role")
         if "role" in row:
             if role not in HELD_STATUS_ROLES or role in roles:
                 raise ValueError(f"Each specified held-status role must be unique and one of {', '.join(HELD_STATUS_ROLES)}")
+            if type(expected) is not int:
+                raise ValueError("Held-status roles need integer expected values")
             roles.add(role)
         widgets.add(widget)
         identifiers.add(identifier)
@@ -93,7 +98,7 @@ class HmiProbe:
             if any(binding[key] != heartbeat[key] for key in BINDING_FIELDS):
                 raise ValueError("The HMI heartbeat must use the binding pinned in the build")
         if self.status_bindings and (pinned := reviewed.get("heldStatusBindings")):
-            selected = {row.get("role"): row["bindingReview"] for row in self.status_bindings}
+            selected = {row["role"]: row["bindingReview"] for row in self.status_bindings if "role" in row}
             if selected.keys() != pinned.keys() or any(
                 any(binding[key] != pinned[role][key] for key in BINDING_FIELDS)
                 for role, binding in selected.items()
@@ -113,10 +118,15 @@ class HmiProbe:
             compiled_status = status["compiled"]
             if item["archive"] != original["archive"] or compiled_status["endpoint"] != endpoint:
                 raise ValueError("The status bindings must use the same completed RUC and local OPC UA endpoint")
-            status_type = INTEGER_NODE_TYPES.get(compiled_status["dataType"])
+            value = item["expectedValue"]
+            type_id = compiled_status["dataType"]
+            if isinstance(value, str):
+                status_type = "String" if type_id == "i=12" else None
+            else:
+                status_type = INTEGER_NODE_TYPES.get(type_id)
             if status_type is None:
-                raise ValueError("Each status binding needs an integer in the compiled OPC UA node map")
-            status_nodes.append(StatusNode(status["stringIdentifier"], status_type, item["expectedValue"]))
+                raise ValueError(f"The compiled OPC UA node type for {status['stringIdentifier']} differs from the expected status type")
+            status_nodes.append(StatusNode(status["stringIdentifier"], status_type, value))
         opcua = OpcUaProbe(endpoint["namespaceUri"], binding["stringIdentifier"], self.opcua_timeout, tuple(status_nodes))
         receipt["bindingReview"] = binding
         if self.status_bindings:
@@ -169,7 +179,8 @@ def arsim_hmi_smoke(project, job_dir, pvi, session_dir, timeout, target, chrome,
 
     statuses = []
     for binding in status_bindings:
-        status_target = replace(target, widget=binding.widget, identifier=binding.identifier, require_default=True)
+        status_target = replace(target, widget=binding.widget, identifier=binding.identifier, require_default=True,
+                                verify_iec_type=target.verify_iec_type or isinstance(binding.expected, str))
         status = review_ruc(project, job_dir, status_target)
         if status["evidence"] != "ruc_binding_readback":
             status["arsimSmoke"] = {"state": "not_started", "packageSha256": None, "assets": [], "cleanup": None}

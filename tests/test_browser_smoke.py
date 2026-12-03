@@ -50,7 +50,7 @@ class TestBrowserSmoke(unittest.TestCase):
     @patch("br_automation_studio.browser_smoke.time.sleep")
     @patch("br_automation_studio.browser_smoke.time.monotonic", return_value=0)
     def test_status_observed_in_both_documents_without_assembly_widget(self, now, pause):
-        status = {"Proof_Request": "7.0", "Proof_Shuttle": "12"}
+        status = {"Proof_Request": "7.0", "Proof_Shuttle": "12", "Proof_Label": "0007"}
 
         def sample(value, origin, fields=status):
             return dict(hmi(str(value), origin), widgetType=None, statusValues=fields)
@@ -59,9 +59,10 @@ class TestBrowserSmoke(unittest.TestCase):
         page.read.side_effect = [
             sample(99, 10, {}), sample(1, 10), sample(2, 10), sample(3, 10),
             {"url": "about:blank", "timeOrigin": 15},
-            sample(100, 10), sample(4, 20), sample(5, 20),
+            sample(100, 10), sample(90, 20, status | {"Proof_Label": "7"}), sample(4, 20), sample(5, 20),
         ]
-        receipt = dict(self.receipt(), assemblyWidgetId=None, expectedStatus={"Proof_Request": 7, "Proof_Shuttle": 12})
+        receipt = dict(self.receipt(), assemblyWidgetId=None,
+                       expectedStatus={"Proof_Request": 7, "Proof_Shuttle": 12, "Proof_Label": "0007"})
         verify_navigation(page, URL, receipt)
         self.assertEqual(receipt["initial"]["counterSamples"], ["1", "2", "3"])
         self.assertEqual(receipt["reopened"]["counterSamples"], ["4", "5"])

@@ -362,14 +362,16 @@ class Page:
 
 
 def widget_expression(assembly, counter, layout_paths=None, status_widgets=(), *, resource_paths=None,
-                      traffic_labels=(), traffic_mappings=None):
+                      traffic_labels=(), traffic_mappings=None, text_status_widgets=()):
     return f"""(() => {{
         const assembly = document.getElementById({json.dumps(assembly)});
         const assemblyRect = assembly?.getBoundingClientRect();
+        const textStatus = new Set({json.dumps(text_status_widgets)});
         const read = (id) => {{
             const widget = document.getElementById(id);
-            return widget?.getClientRects().length
-                ? (widget.querySelector('input')?.value ?? widget.textContent)?.trim() : null;
+            if (!widget?.getClientRects().length) return null;
+            const value = widget.querySelector('input')?.value ?? widget.textContent;
+            return textStatus.has(id) ? value : value?.trim();
         }};
         const paths = {json.dumps(layout_paths or {})};
         const layout = assembly && {{
@@ -506,7 +508,8 @@ def check_document_status(state, receipt, expected):
     raw = state.get("statusValues")
     raw = raw if isinstance(raw, dict) else {}
     seen = {widget: raw.get(widget) for widget in expected}
-    if all(numeric_text(seen[widget]) == value for widget, value in expected.items()):
+    if all((seen[widget] if isinstance(value, str) else numeric_text(seen[widget])) == value
+           for widget, value in expected.items()):
         receipt["statusValues"] = seen
         return True
     receipt["lastStatusValues"] = seen
@@ -632,8 +635,9 @@ def verify_navigation(page, url, receipt):
                "minimum_label_gap": receipt.get("minimumTrafficLabelGapCssPx"),
                "minimum_label_edge_clearance": receipt.get("minimumTrafficLabelEdgeClearanceCssPx"),
                "traffic_mappings": mappings}
+    text_status = [widget for widget, value in expected.items() if isinstance(value, str)]
     expression = widget_expression(assembly, receipt["counterWidgetId"], paths, expected, resource_paths=resources,
-                                   traffic_labels=labels, traffic_mappings=mappings)
+                                   traffic_labels=labels, traffic_mappings=mappings, text_status_widgets=text_status)
     if viewport:
         page.set_viewport(viewport["widthCssPx"], viewport["heightCssPx"])
     page.navigate(url)
@@ -706,7 +710,7 @@ class ChromeProbe:
     timeout: int
     require_layout: bool = False
     capture_layout: bool = False
-    expected_status: tuple[tuple[str, int], ...] = ()
+    expected_status: tuple[tuple[str, int | str], ...] = ()
     check_assembly: bool = True
     require_widget_bundle: bool = False
     require_traffic_labels: bool = False

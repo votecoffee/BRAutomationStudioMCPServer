@@ -4,7 +4,7 @@ Use `ruc_binding_review` on a saved AS4 project and its [retained RUC build](nat
 
 ## Select the binding
 
-Use a one-way value binding from the default local B&R OPC UA connection to a widget in the selected visualization. The supported format uses the V1 URI `urn:B&R/pv/` and a scalar numeric `::Task:Variable` identifier. Select the visualization ID from the saved `.vis` and the content and widget IDs from the `.content`. Supply the expected PLC identifier from the design or review baseline. This lets the tool catch a saved and compiled pair that both use an unintended variable.
+Use a one-way value binding from the default local B&R OPC UA connection to a widget in the selected visualization. The supported format uses the V1 URI `urn:B&R/pv/` and a scalar numeric or String `::Task:Variable` identifier. Select the visualization ID from the saved `.vis` and the content and widget IDs from the `.content`. Supply the expected PLC identifier from the design or review baseline. This lets the tool catch a saved and compiled pair that both use an unintended variable.
 
 Use `br-studio operation-help ruc_binding_review` for the request schema.
 
@@ -42,7 +42,7 @@ With br-studio 0.127.0 or later, supply the four binding identifiers in both bui
 
 With br-studio 0.47.0 or later, set `verifyIecType` to `true` in the request arguments. The check follows the task in the selected `Cpu.sw` through the registered Logical packages to its `IEC.prg` and local `.var` files. Read `bindingReview.saved.iecDeclaration` for the task class, program, IEC type, source line, file hash and expected OPC UA type. The saved declarations join the pinned source read set.
 
-The review supports directly declared, built-in numeric scalars. For example, a `DINT` declaration expects `i=6` (Int32), and `UDINT` expects `i=7` (UInt32). A missing or ambiguous declaration or a different compiled type fails this check. [PLCopen IEC to OPC UA type mapping](https://reference.opcfoundation.org/specs/OPC-30000/9.2)
+The review supports directly declared, built-in numeric scalars and `STRING`. A `DINT` declaration expects `i=6` (Int32), `UDINT` expects `i=7` (UInt32), and `STRING` or `STRING[n]` expects `i=12` (String). A missing or ambiguous declaration or a different compiled type fails this check. [PLCopen IEC to OPC UA type mapping](https://reference.opcfoundation.org/specs/OPC-30000/9.2)
 
 The same argument works on `arsim_hmi_smoke` and `arsim_status_smoke`. The status workflow verifies the heartbeat and every configured status declaration before launching ARsim. The direct OPC UA checks then compare the observed runtime integer types with the compiled node map.
 
@@ -53,7 +53,7 @@ The same argument works on `arsim_hmi_smoke` and `arsim_status_smoke`. The statu
 | Build and source identity | The successful build joins to the saved source manifest and the RUC size, entry count and SHA-256. Each parsed saved file joins back to a pinned digest. |
 | Saved binding | The CPU declares the selected visualization and its referenced binding set. The selected content and widget are declared, the active value binding has one source and one target, and the task scalar is enabled in the OPC UA `.uad`. |
 | Compiled binding and widget | The packaged visualization points to its generated binding file. That file contains one active one-way binding from the expected OPC UA identifier to the selected widget's DOM ID. The generated HTML declares the corresponding widget type. |
-| Connection and exposure | The packaged `Data0/OpcUaSrv.br` matches the saved default local connection and namespace. The generated `.uar.gz` corresponding to the saved map contains the task scalar with a supported numeric type and compiled `AccessLevel="0x01"`. |
+| Connection and exposure | The packaged `Data0/OpcUaSrv.br` matches the saved default local connection and namespace. The generated `.uar.gz` corresponding to the saved map contains the task scalar with a supported numeric or String type and compiled `AccessLevel="0x01"`. |
 
 A complete result includes `ruc_binding_readback` and `bindingReview.state` of `matched`. The result shows the source paths and RUC member names. Use the diagnostic path and the last checked phase to locate mismatches. The check covers one selected widget value in this AS4 layout. Aliased servers, array or structure members, unsupported node-map layouts and other binding modes require separate review.
 
