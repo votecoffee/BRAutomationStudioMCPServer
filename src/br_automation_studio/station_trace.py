@@ -111,7 +111,8 @@ def check_leg(trace, result):
     release_high = False
     expected = trace["requestId"], trace["shuttleId"]
     result.update(releaseScans=[], acceptedResultScan=None, bufferedScan=None, doneScan=None, arrival=None,
-                  firstFault=None, busyScansBeforeRelease=0, ignoredResults=0, ignoredDetections=0)
+                  firstFault=None, firstInspectionBusyScan=None, busyScansBeforeRelease=0,
+                  ignoredResults=0, ignoredDetections=0)
 
     for row in trace["scans"]:
         shuttle, reply, detections = scan_fields(row)
@@ -133,6 +134,8 @@ def check_leg(trace, result):
             if shuttle != trace["shuttleId"]:
                 raise TraceIssue("station_trace_selection", f"The selected shuttle changed before release at scan {scan}")
             result["busyScansBeforeRelease"] += int(row["inspectionBusy"])
+            if row["inspectionBusy"] and result["firstInspectionBusyScan"] is None:
+                result["firstInspectionBusyScan"] = scan
         if reply is not None:
             if (reply["requestId"], reply["shuttleId"]) == expected and reply["acknowledged"] and reply["approved"]:
                 if result["acceptedResultScan"] is None:

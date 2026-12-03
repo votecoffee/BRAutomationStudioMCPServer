@@ -72,6 +72,12 @@ Set `maxReleaseToNextHoldScans` when the rehearsal has an approved upper limit i
 
 With br-studio 0.141.0 or later, pass `recipeReadback` in the cycle request to compare a recorded fixed recipe against the cycle's compiled station paths. Use the same LaunchPad files, selected CPU, manager and RUC that produced `stationReview.recipeReadbackTarget` in the station review. The recorded inspection station must agree with `sourceStation`. Read `stationReview.recipeReadback` for the receipt SHA-256, recipe name and label, recorded source, and per-station checks. [Recorded fixed recipe format](launchpad-station-review.md#compare-a-recorded-fixed-recipe)
 
+### Check recipe continuity during inspection
+
+With br-studio 0.147.0 or later, set `verifyRecipeDuringInspection` with `recipeReadback`. Start the inspection leg with `inspectionBusy` clear for the active request and shuttle. Capture the first rise and record a fresh `recipeObservation` on each scan through the approved and acknowledged result for that inspection. The check includes both endpoints. Starting the capture while busy or missing the rise leaves the review incomplete. [CSV recipe mapping](cycle-scan-capture.md#record-the-recipe-from-the-start-of-inspection)
+
+Read `cycleTraceReview.inspectionRecipeReview` for the capture start, observed busy scan, matched count and first failed sample. The archive validates the window against the verified inspection start and accepted result for the same request and shuttle and rehashes the recipe record.
+
 ### Check recipe continuity from the accepted inspection result
 
 With br-studio 0.146.0 or later, set `verifyRecipeFromResult` with `recipeReadback`. Include a fresh `recipeObservation` on every inspection row from the first matching approved and acknowledged result through the rising Release scan, including both endpoints. The review uses the accepted request and shuttle from the verified inspection leg. Read `cycleTraceReview.resultRecipeReview` for the request, verified scan count or first failed observation. [Record the recipe from result acceptance](cycle-scan-capture.md#record-the-recipe-from-result-acceptance)

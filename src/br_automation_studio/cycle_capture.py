@@ -236,7 +236,7 @@ def scan_hold_range(capture):
 def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_release_total=False,
                       verify_scan_clock=False, verify_recipe_at_release=False, verify_recipe_at_next_hold=False,
                       verify_recipe_through_hold=False, verify_recipe_through_transfer=False,
-                      verify_recipe_from_result=False):
+                      verify_recipe_from_result=False, verify_recipe_during_inspection=False):
     capture = trace.get("scanCapture") if isinstance(trace, dict) else None
     if not isinstance(capture, dict):
         raise ValueError("A CSV input needs a scanCapture object in the cycle trace")
@@ -307,7 +307,7 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
     motion_columns = {role: columns.get(role, role) for role in INSPECTION_MOTION if role in columns or role in header}
     position_columns = {role: columns.get(role, role) for role in POSITION_COLUMNS if role in columns or role in header}
     recipe_roles = []
-    read_inspection_recipe = verify_recipe_at_release or verify_recipe_from_result
+    read_inspection_recipe = verify_recipe_during_inspection or verify_recipe_from_result or verify_recipe_at_release
     if read_inspection_recipe or verify_recipe_through_transfer:
         recipe_roles.extend(RECIPE_COLUMNS)
     if verify_recipe_through_transfer:

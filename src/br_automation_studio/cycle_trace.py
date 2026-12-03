@@ -347,6 +347,24 @@ def check_recipe_window(rows, recipe, result, milestone, code):
     result["state"] = "matched"
 
 
+def check_inspection_recipe(inspection, recipe, cycle):
+    outbound = cycle["outbound"]
+    first = outbound["firstInspectionBusyScan"]
+    accepted = outbound["acceptedResultScan"]
+    result = cycle["inspectionRecipeReview"] = recipe_window(outbound, recipe, None)
+    result.update(throughScan=accepted, captureStartScan=outbound["firstScan"], firstObservedBusyScan=first)
+    if first == outbound["firstScan"]:
+        raise TraceIssue("cycle_recipe_inspection_started_before_capture",
+                         f"Inspection is already busy at the first captured scan {first}. Start with inspectionBusy clear",
+                         "warning")
+    if first is None or first > accepted:
+        raise TraceIssue("cycle_recipe_inspection_start_missing",
+                         f"Capture inspectionBusy rising at or before the accepted result at scan {accepted}", "warning")
+    result["firstScan"] = first
+    rows = (row for row in inspection["scans"] if first <= row["scan"] <= accepted)
+    check_recipe_window(rows, recipe, result, "inspection", "cycle_recipe_inspection_sample")
+
+
 def check_result_recipe(inspection, recipe, cycle):
     outbound = cycle["outbound"]
     accepted = outbound["acceptedResultScan"]
@@ -439,7 +457,7 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                        require_traffic_mapping_lines=False, require_hmi_session_receipt=False, recipe_readback=None,
                        verify_recipe_at_release=False, verify_recipe_at_next_hold=False,
                        verify_recipe_through_hold=False, verify_recipe_through_transfer=False,
-                       verify_recipe_from_result=False):
+                       verify_recipe_from_result=False, verify_recipe_during_inspection=False):
     report = launchpad_route_review(project, configuration, cpu, manager_id, lpj, readback, name_map, job_directory,
                                     include_stations=True, recipe_readback=recipe_readback)
     result = report["cycleTraceReview"] = {"state": "not_checked", "sourceStation": source_station}
@@ -516,6 +534,7 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
                 verify_recipe_at_next_hold=verify_recipe_at_next_hold, verify_recipe_through_hold=verify_recipe_through_hold,
                 verify_recipe_through_transfer=verify_recipe_through_transfer,
                 verify_recipe_from_result=verify_recipe_from_result,
+                verify_recipe_during_inspection=verify_recipe_during_inspection,
             )
             evidence_path = trace_path
         elif isinstance(trace, dict) and "scanCapture" in trace:
@@ -523,6 +542,10 @@ def cycle_trace_review(project, configuration, cpu, manager_id, lpj, readback, n
         check_cycle(trace, identity, outbound, inbound, result,
                     max_release_to_next_hold_scans=max_release_to_next_hold_scans, verify_scan_clock=verify_scan_clock,
                     max_release_to_next_hold_us=max_release_to_next_hold_us)
+        if verify_recipe_during_inspection:
+            result["phase"] = "inspection_recipe"
+            evidence_path = scan_csv_path or trace_path
+            check_inspection_recipe(trace["inspectionLeg"], report["stationReview"]["recipeReadback"], result)
         if verify_recipe_from_result:
             result["phase"] = "result_recipe"
             evidence_path = scan_csv_path or trace_path

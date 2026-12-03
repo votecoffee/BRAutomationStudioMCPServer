@@ -211,7 +211,8 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                 raise ValueError("The replayed recipe readback differs from the archived file")
             result["recipeReadback"] = {key: recipe[key] for key in ("source", "recipeName", "productLabel",
                                                                   "inspectionStation", "receipt")}
-            for option, key in (("verifyRecipeFromResult", "resultRecipeReview"),
+            for option, key in (("verifyRecipeDuringInspection", "inspectionRecipeReview"),
+                                ("verifyRecipeFromResult", "resultRecipeReview"),
                                 ("verifyRecipeAtRelease", "releaseRecipeReview"),
                                 ("verifyRecipeAtNextHold", "nextHoldRecipeReview"),
                                 ("verifyRecipeThroughTransfer", "transferRecipeReview"),
@@ -221,6 +222,15 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                     if witness["state"] != "matched" or witness["recipeReadbackSha256"] != expected["sha256"]:
                         raise ValueError("The replayed recipe observation must match the archived recipe readback")
                     result[key] = witness
+            if inspection_recipe := result.get("inspectionRecipeReview"):
+                outbound = cycle["cycleTraceReview"]["outbound"]
+                first = outbound["firstInspectionBusyScan"]
+                last = outbound["acceptedResultScan"]
+                if first is None or not outbound["firstScan"] < first <= last or (
+                    inspection_recipe["firstScan"], inspection_recipe["lastScan"], inspection_recipe["checkedScans"],
+                    inspection_recipe["requestId"], inspection_recipe["shuttleId"],
+                ) != (first, last, last - first + 1, outbound["requestId"], outbound["shuttleId"]):
+                    raise ValueError("The recipe inspection replay must cover the witnessed inspection start through the accepted result")
             if result_recipe := result.get("resultRecipeReview"):
                 outbound = cycle["cycleTraceReview"]["outbound"]
                 first = outbound["acceptedResultScan"]

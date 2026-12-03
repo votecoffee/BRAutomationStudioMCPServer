@@ -369,8 +369,11 @@ def run_cycle_trace_review(arguments, request_directory):
     verify_recipe_through_hold = arguments.get("verifyRecipeThroughHold", False)
     verify_recipe_through_transfer = arguments.get("verifyRecipeThroughTransfer", False)
     verify_recipe_from_result = arguments.get("verifyRecipeFromResult", False)
-    if (verify_recipe_at_release or verify_recipe_at_next_hold or verify_recipe_through_hold
-            or verify_recipe_through_transfer or verify_recipe_from_result) and "recipeReadback" not in arguments:
+    verify_recipe_during_inspection = arguments.get("verifyRecipeDuringInspection", False)
+    if "recipeReadback" not in arguments and any((
+        verify_recipe_during_inspection, verify_recipe_from_result, verify_recipe_at_release,
+        verify_recipe_through_transfer, verify_recipe_at_next_hold, verify_recipe_through_hold,
+    )):
         raise InvalidRequest("Recipe observation checks need recipeReadback for the active recipe and product label")
     release_total_event = arguments.get("releaseTotalEvent")
     if release_total_event is not None and release_total_event not in RELEASE_TOTAL_EVENTS:
@@ -425,6 +428,7 @@ def run_cycle_trace_review(arguments, request_directory):
                               verify_recipe_through_hold=verify_recipe_through_hold,
                               verify_recipe_through_transfer=verify_recipe_through_transfer,
                               verify_recipe_from_result=verify_recipe_from_result,
+                              verify_recipe_during_inspection=verify_recipe_during_inspection,
                               hmi_environment_report_path=request_directory / environment_report if environment_report else None,
                               scan_csv_path=request_directory / scan_csv if scan_csv else None,
                               require_session_capture=require_capture, expected_motion=expected_release_motion(arguments),
@@ -948,6 +952,8 @@ CYCLE_TRACE_REVIEW = Operation(
         "trace": {"type": "string", "minLength": 1,
                   "description": "Normalized cycle trace or cycle trace descriptor for CSV samples."},
         "recipeReadback": LAUNCHPAD_STATION_REVIEW.arguments["recipeReadback"],
+        "verifyRecipeDuringInspection": {"type": "boolean", "default": False,
+                                          "description": "Match the active recipe and shuttle label from the first inspectionBusy rise through the accepted result."},
         "verifyRecipeFromResult": {"type": "boolean", "default": False,
                                    "description": "Match the active recipe and shuttle label from the accepted inspection result through Release."},
         "verifyRecipeAtRelease": {"type": "boolean", "default": False,

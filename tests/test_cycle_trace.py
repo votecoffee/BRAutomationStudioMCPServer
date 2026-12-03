@@ -11,7 +11,8 @@ from br_automation_studio.cycle_capture import (
     FIELDS, HOLD_HMI, HOLD_RECIPE_COLUMNS, RECIPE_COLUMNS, RETURN_RECIPE_COLUMNS, materialize_cycle,
 )
 from br_automation_studio.cycle_trace import (
-    bind_cycle_build, check_adjacent_scan, check_cycle, check_hold_recipe, check_next_hold_recipe, check_position_time_handoff,
+    bind_cycle_build, check_adjacent_scan, check_cycle, check_hold_recipe, check_inspection_recipe,
+    check_next_hold_recipe, check_position_time_handoff,
     check_release_recipe, check_release_total, check_result_recipe, check_return_positions, check_transfer_recipe,
 )
 from br_automation_studio.station_trace import ARRIVAL, FLAGS, MONITOR_CHECKPOINTS, POSITION_TIME, SCAN_TIME, TraceIssue
@@ -430,6 +431,61 @@ class CycleTraceTest(unittest.TestCase):
             check_release_recipe(trace["inspectionLeg"], recipe, cycle)
         self.assertEqual(failure.exception.code, "cycle_recipe_release_sample_missing")
         self.assertEqual(cycle["releaseRecipeReview"]["state"], "incomplete")
+
+    def test_inspection_recipe_requires_a_captured_busy_rise_and_the_matching_result(self):
+        capture, columns, rows = self.scan_csv()
+        rows[0]["inspection.inspectionBusy"] = False
+        rows[1]["inspection.inspectionBusy"] = True
+        rows[1]["inspection.result.shuttleId"] = 8
+        rows[2].update({
+            "inspection.resultPresent": True, "inspection.result.requestId": 12, "inspection.result.shuttleId": 3,
+            "inspection.result.acknowledged": True, "inspection.result.approved": True,
+        })
+        recipe = {"recipeName": "Inspection", "productLabel": "0007", "receipt": {"sha256": "e" * 64}}
+        buffer = StringIO(newline="")
+        writer = csv.DictWriter(buffer, fieldnames=[*columns, *RECIPE_COLUMNS])
+        writer.writeheader()
+        for row in rows:
+            observation = {}
+            if 11 <= row["scan"] <= 12:
+                observation = dict(zip(RECIPE_COLUMNS, (row["scan"], 3, True, "Inspection", "0007")))
+            writer.writerow(row | observation)
+        raw = buffer.getvalue().encode("utf-8")
+        capture["scanCapture"]["sha256"] = sha256(raw).hexdigest()
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "inspection.csv"
+            path.write_bytes(raw)
+            trace = materialize_cycle(capture, path, {}, verify_recipe_during_inspection=True)
+
+        leg = trace["inspectionLeg"]
+        view = self.run_cycle(trace)
+        check_inspection_recipe(leg, recipe, view)
+        review = view["inspectionRecipeReview"]
+        self.assertEqual((review["state"], review["firstScan"], review["lastScan"], review["checkedScans"]),
+                         ("matched", 11, 12, 2))
+        self.assertEqual((review["captureStartScan"], review["requestId"], review["shuttleId"]), (10, 12, 3))
+
+        leg["scans"][1]["recipeObservation"]["sampleScan"] = 10
+        with self.assertRaises(TraceIssue) as stale:
+            check_inspection_recipe(leg, recipe, view)
+        self.assertEqual(stale.exception.code, "cycle_recipe_inspection_sample_mismatch")
+        self.assertEqual(view["inspectionRecipeReview"]["failedScan"], 11)
+
+        leg["scans"][0]["inspectionBusy"] = True
+        view = self.run_cycle(trace)
+        with self.assertRaises(TraceIssue) as initial:
+            check_inspection_recipe(leg, recipe, view)
+        self.assertEqual(initial.exception.code, "cycle_recipe_inspection_started_before_capture")
+        review = view["inspectionRecipeReview"]
+        self.assertEqual((review["state"], review["firstObservedBusyScan"], review["firstScan"]),
+                         ("incomplete", 10, None))
+
+        leg["scans"][0]["inspectionBusy"] = False
+        leg["scans"][1]["inspectionBusy"] = False
+        view = self.run_cycle(trace)
+        with self.assertRaises(TraceIssue) as no_edge:
+            check_inspection_recipe(leg, recipe, view)
+        self.assertEqual(no_edge.exception.code, "cycle_recipe_inspection_start_missing")
 
     def test_result_recipe_starts_at_the_matching_acknowledged_result_and_covers_each_scan_to_release(self):
         capture, columns, rows = self.scan_csv()

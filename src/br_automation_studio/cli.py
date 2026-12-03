@@ -1123,7 +1123,8 @@ def markdown_recipe_observations(report, text):
             lines.append(f"- Recipe at {label} {text(recipe['state'])} · PLC scan {text(recipe[scan_key])}{request}"
                          f" · Observed recipe {text(observed.get('name'))} · Product label {text(observed.get('productLabel'))}"
                          f" · Active {text(observed.get('active'))} · Shuttle {text(observed.get('shuttleId'))}")
-    for key, label in (("resultRecipeReview", "result acceptance and Release"),
+    for key, label in (("inspectionRecipeReview", "inspection"),
+                       ("resultRecipeReview", "result acceptance and Release"),
                        ("transferRecipeReview", "transfer"), ("holdRecipeReview", "hold")):
         if window := report.get(key):
             lines.append(f"- Recipe through {label} {text(window['state'])} · Request {text(window['requestId'])}"
