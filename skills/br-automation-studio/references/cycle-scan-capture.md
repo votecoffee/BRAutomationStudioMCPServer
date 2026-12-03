@@ -80,6 +80,10 @@ For a counter of release attempts, count the low-to-high Release transition once
 
 In the AS4.12 / J4.93 synthetic rehearsal, the PLC published 0.5 m/s and 4 m/s² at Release scan 103 and incremented the attempt counter from zero to one once. The RUC matched the saved in-plane assembly limits of 0.75 m/s and 8 m/s². The count held at one through the HMI reopen. The replay flagged a different expected acceleration and a ReleaseDone counter milestone. Moving the commands to the following scan left the Release-edge check incomplete.
 
+## Record the recipe from result acceptance
+
+For `verifyRecipeFromResult`, record the five `inspection.recipeObservation.` fields starting with the scan that contains the approved, acknowledged result for the active request and shuttle. Keep recording through Release. Capture the sample scan for each observation and preserve the product label as text. Leave cells blank on rows where no observation was acquired. [Result-to-Release recipe review](cycle-trace-review.md#check-recipe-continuity-from-the-accepted-inspection-result)
+
 ## Record the recipe on the Release scan
 
 For `verifyRecipeAtRelease`, map the PLC observation to `inspection.recipeObservation.sampleScan`, `inspection.recipeObservation.shuttleId`, `inspection.recipeObservation.active`, `inspection.recipeObservation.name` and `inspection.recipeObservation.productLabel`. Use exact text for the name and label, including any leading zeros in the label. The matched observation goes on the same scan row as the rising Release flag. Other rows may leave these cells blank. [Match the recipe on the Release scan](cycle-trace-review.md#match-the-recipe-on-the-release-scan)

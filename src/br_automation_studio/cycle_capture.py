@@ -235,7 +235,8 @@ def scan_hold_range(capture):
 
 def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_release_total=False,
                       verify_scan_clock=False, verify_recipe_at_release=False, verify_recipe_at_next_hold=False,
-                      verify_recipe_through_hold=False, verify_recipe_through_transfer=False):
+                      verify_recipe_through_hold=False, verify_recipe_through_transfer=False,
+                      verify_recipe_from_result=False):
     capture = trace.get("scanCapture") if isinstance(trace, dict) else None
     if not isinstance(capture, dict):
         raise ValueError("A CSV input needs a scanCapture object in the cycle trace")
@@ -306,7 +307,8 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
     motion_columns = {role: columns.get(role, role) for role in INSPECTION_MOTION if role in columns or role in header}
     position_columns = {role: columns.get(role, role) for role in POSITION_COLUMNS if role in columns or role in header}
     recipe_roles = []
-    if verify_recipe_at_release or verify_recipe_through_transfer:
+    read_inspection_recipe = verify_recipe_at_release or verify_recipe_from_result
+    if read_inspection_recipe or verify_recipe_through_transfer:
         recipe_roles.extend(RECIPE_COLUMNS)
     if verify_recipe_through_transfer:
         recipe_roles.extend(RETURN_RECIPE_COLUMNS)
@@ -375,7 +377,7 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
                 outbound["releaseTotal"] = row.number(HOLD_RELEASE_TOTAL)
             outbound.update({role.partition(".")[2]: row.get(role) for role in motion_columns})
             release_seen |= outbound["release"]
-            if release_recipe_roles and (verify_recipe_at_release or release_seen):
+            if release_recipe_roles and (read_inspection_recipe or release_seen):
                 outbound["recipeObservation"] = row.recipe_observation(release_recipe_roles)
             outbound.update(row.position("inspection", position_columns))
             if checkpoints:

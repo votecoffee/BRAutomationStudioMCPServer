@@ -72,6 +72,12 @@ Set `maxReleaseToNextHoldScans` when the rehearsal has an approved upper limit i
 
 With br-studio 0.141.0 or later, pass `recipeReadback` in the cycle request to compare a recorded fixed recipe against the cycle's compiled station paths. Use the same LaunchPad files, selected CPU, manager and RUC that produced `stationReview.recipeReadbackTarget` in the station review. The recorded inspection station must agree with `sourceStation`. Read `stationReview.recipeReadback` for the receipt SHA-256, recipe name and label, recorded source, and per-station checks. [Recorded fixed recipe format](launchpad-station-review.md#compare-a-recorded-fixed-recipe)
 
+### Check recipe continuity from the accepted inspection result
+
+With br-studio 0.146.0 or later, set `verifyRecipeFromResult` with `recipeReadback`. Include a fresh `recipeObservation` on every inspection row from the first matching approved and acknowledged result through the rising Release scan, including both endpoints. The review uses the accepted request and shuttle from the verified inspection leg. Read `cycleTraceReview.resultRecipeReview` for the request, verified scan count or first failed observation. [Record the recipe from result acceptance](cycle-scan-capture.md#record-the-recipe-from-result-acceptance)
+
+Portable replay checks that this window matches the accepted-result and Release scans for the inspected request and shuttle. It also verifies the hash of the archived recipe record. Combine the result, transfer and extended hold checks for continuity from result acceptance through the HMI reopen.
+
 ### Match the recipe on the Release scan
 
 With br-studio 0.142.0 or later, set `verifyRecipeAtRelease` with `recipeReadback`. On the Release row in `inspectionLeg.scans`, supply a `recipeObservation` object with the observed recipe `name`, `productLabel`, Boolean `active`, `shuttleId`, and `sampleScan`. The sample scan must equal the Release edge, the shuttle must match the inspected shuttle, and the active recipe name and label must match the readback. Record the label as text. The recipe comparison appears in `cycleTraceReview.releaseRecipeReview` with the recipe record hash. [CSV recipe columns](cycle-scan-capture.md#record-the-recipe-on-the-release-scan)

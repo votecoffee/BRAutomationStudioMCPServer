@@ -211,7 +211,8 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                 raise ValueError("The replayed recipe readback differs from the archived file")
             result["recipeReadback"] = {key: recipe[key] for key in ("source", "recipeName", "productLabel",
                                                                   "inspectionStation", "receipt")}
-            for option, key in (("verifyRecipeAtRelease", "releaseRecipeReview"),
+            for option, key in (("verifyRecipeFromResult", "resultRecipeReview"),
+                                ("verifyRecipeAtRelease", "releaseRecipeReview"),
                                 ("verifyRecipeAtNextHold", "nextHoldRecipeReview"),
                                 ("verifyRecipeThroughTransfer", "transferRecipeReview"),
                                 ("verifyRecipeThroughHold", "holdRecipeReview")):
@@ -220,6 +221,15 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
                     if witness["state"] != "matched" or witness["recipeReadbackSha256"] != expected["sha256"]:
                         raise ValueError("The replayed recipe observation must match the archived recipe readback")
                     result[key] = witness
+            if result_recipe := result.get("resultRecipeReview"):
+                outbound = cycle["cycleTraceReview"]["outbound"]
+                first = outbound["acceptedResultScan"]
+                last, = outbound["releaseScans"]
+                if (result_recipe["firstScan"], result_recipe["lastScan"], result_recipe["checkedScans"],
+                    result_recipe["requestId"], result_recipe["shuttleId"]) != (
+                    first, last, last - first + 1, outbound["requestId"], outbound["shuttleId"],
+                ):
+                    raise ValueError("The recipe result replay must cover the accepted result through Release for the inspected request")
             if transfer := result.get("transferRecipeReview"):
                 timing = cycle["cycleTraceReview"]["scanTiming"]["intervals"]["releaseToNextHold"]
                 if (transfer["firstScan"], transfer["lastScan"], transfer["checkedScans"]) != (

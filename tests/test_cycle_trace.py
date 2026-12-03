@@ -12,7 +12,7 @@ from br_automation_studio.cycle_capture import (
 )
 from br_automation_studio.cycle_trace import (
     bind_cycle_build, check_adjacent_scan, check_cycle, check_hold_recipe, check_next_hold_recipe, check_position_time_handoff,
-    check_release_recipe, check_release_total, check_return_positions, check_transfer_recipe,
+    check_release_recipe, check_release_total, check_result_recipe, check_return_positions, check_transfer_recipe,
 )
 from br_automation_studio.station_trace import ARRIVAL, FLAGS, MONITOR_CHECKPOINTS, POSITION_TIME, SCAN_TIME, TraceIssue
 
@@ -430,6 +430,50 @@ class CycleTraceTest(unittest.TestCase):
             check_release_recipe(trace["inspectionLeg"], recipe, cycle)
         self.assertEqual(failure.exception.code, "cycle_recipe_release_sample_missing")
         self.assertEqual(cycle["releaseRecipeReview"]["state"], "incomplete")
+
+    def test_result_recipe_starts_at_the_matching_acknowledged_result_and_covers_each_scan_to_release(self):
+        capture, columns, rows = self.scan_csv()
+        rows[0].update({
+            "inspection.resultPresent": True, "inspection.result.requestId": 11, "inspection.result.shuttleId": 3,
+            "inspection.result.acknowledged": True, "inspection.result.approved": True,
+        })
+        rows[2]["inspection.release"] = False
+        recipe = {"recipeName": "Inspection", "productLabel": "0007", "receipt": {"sha256": "e" * 64}}
+        buffer = StringIO(newline="")
+        writer = csv.DictWriter(buffer, fieldnames=[*columns, *RECIPE_COLUMNS])
+        writer.writeheader()
+        for row in rows:
+            observation = {}
+            if 11 <= row["scan"] <= 13:
+                observation = dict(zip(RECIPE_COLUMNS, (row["scan"], 3, True, "Inspection", "0007")))
+            writer.writerow(row | observation)
+        contents = buffer.getvalue().encode("utf-8")
+        capture["scanCapture"]["sha256"] = sha256(contents).hexdigest()
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "result.csv"
+            path.write_bytes(contents)
+            trace = materialize_cycle(capture, path, {}, verify_recipe_from_result=True)
+
+        view = self.run_cycle(trace)
+        check_result_recipe(trace["inspectionLeg"], recipe, view)
+        review = view["resultRecipeReview"]
+        self.assertEqual((review["state"], review["firstScan"], review["lastScan"], review["checkedScans"]),
+                         ("matched", 11, 13, 3))
+        self.assertEqual((review["requestId"], review["shuttleId"]), (12, 3))
+
+        intermediate = trace["inspectionLeg"]["scans"][2]
+        intermediate["recipeObservation"]["active"] = False
+        with self.assertRaises(TraceIssue) as inactive:
+            check_result_recipe(trace["inspectionLeg"], recipe, view)
+        self.assertEqual(inactive.exception.code, "cycle_recipe_result_sample_mismatch")
+        self.assertEqual(view["resultRecipeReview"]["failedObservation"]["mismatchedFields"], ["active"])
+        self.assertEqual((view["resultRecipeReview"]["checkedScans"], view["resultRecipeReview"]["failedScan"]), (1, 12))
+
+        del trace["inspectionLeg"]["scans"][1]["recipeObservation"]
+        with self.assertRaises(TraceIssue) as missing:
+            check_result_recipe(trace["inspectionLeg"], recipe, view)
+        self.assertEqual(missing.exception.code, "cycle_recipe_result_sample_missing")
+        self.assertEqual(view["resultRecipeReview"]["failedScan"], 11)
 
     def test_recipe_transfer_checks_both_legs_and_counts_shared_scans_once(self):
         capture, columns, rows = self.scan_csv()
