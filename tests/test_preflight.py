@@ -1752,6 +1752,51 @@ class BuildPreflightTests(unittest.TestCase):
 
     @patch("br_automation_studio.simulation_preflight.installed_product",
            return_value={"stateCode": 5, "version": "1.25.53"})
+    def test_runtime_catalog_handoff_matches_bytes_across_roots(self, msi):
+        self.prepare_simulation()
+        manifests = {f"{name}Manifest": str(self.studio / PACKAGES / name / selector / "ApplicationSettings/TP.cfg")
+                     for name, selector in (("mapp6D", "2.7.0"), ("mappMotion", "5.29.1"), ("mappView", "5.24.5"))}
+        staged = execute({"schemaVersion": 1, "workspace": "preflight", "operation": "simulation_manifest_review",
+                          "arguments": {"targetMapp6D": "2.7", "studioVersion": "4.12.10.39",
+                                        "runtimeVersion": "J4.93", **manifests}}, self.root)
+        self.put(self.root / "staged.json", json.dumps(staged))
+        clone = self.root / "reviewed-runtime"
+        shutil.copytree(self.runtime, clone)
+        request = {"schemaVersion": 1, "workspace": "preflight", "operation": "simulation_environment",
+                   "arguments": {"studioRoot": "Install/AS412", "targetMapp6D": "2.7",
+                                 "manifestReport": "staged.json", "runtimeRoot": clone.name}}
+        environment = execute(request, self.root)
+        self.assertEqual(environment["status"], "complete", environment["result"]["diagnostics"])
+        selection = environment["result"]["simulationEnvironment"]["packageSelection"]
+        catalog = selection["stagedManifestReview"]["runtimeCatalog"]
+        config = self.runtime / "J0493/SG4/Config.xml"
+        self.assertEqual((catalog["state"], catalog["sha256"]), ("verified", sha256(config.read_bytes()).hexdigest()))
+        self.put(self.root / "workstation.json", json.dumps(environment))
+
+        accepted = self.native_request("build_plan", environmentReport="workstation.json")
+        plan = accepted["result"]["buildPlan"]["manifest"]
+        comparison = plan["environmentReview"]["runtimeCatalog"]
+        self.assertTrue(comparison["matched"])
+        self.assertNotEqual(comparison["reviewed"]["root"], comparison["observed"]["root"])
+
+        config.write_bytes(config.read_bytes() + b"\n")
+        self.assertEqual(self.simulation()["status"], "complete")
+        preflight = self.simulation(environmentReport="workstation.json")
+        review = preflight["result"]["simulationPreflight"]["environmentReview"]
+        self.assertEqual(review["observedRuntimeVersion"], "J4.93")
+        self.assertFalse(review["runtimeCatalog"]["matched"])
+        self.assertIn("Runtime catalog match False", markdown(preflight))
+        refused = self.native_request("build_plan", environmentReport="workstation.json")["result"]
+        self.assertIsNone(refused["buildPlan"])
+        self.assertIn("simulation_environment_runtime_catalog_mismatch", [row["code"] for row in refused["diagnostics"]])
+
+        request["arguments"]["runtimeRoot"] = "missing-runtime"
+        missing = execute(request, self.root)["result"]["simulationEnvironment"]["packageSelection"]
+        self.assertEqual(missing["state"], "blocked")
+        self.assertEqual(missing["stagedManifestReview"]["runtimeCatalog"]["state"], "unverified")
+
+    @patch("br_automation_studio.simulation_preflight.installed_product",
+           return_value={"stateCode": 5, "version": "1.25.53"})
     def test_simulation_checks_exact_catalog_and_fingerprints_export(self, msi):
         export = self.prepare_simulation()
         response = self.simulation()

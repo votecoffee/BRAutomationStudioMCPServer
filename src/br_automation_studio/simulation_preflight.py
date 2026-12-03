@@ -9,8 +9,8 @@ from .json_io import json_snapshot
 from .launchpad_export import inventory_export
 from .mptraffic_definition import check_installed_definition
 from .preflight import (PACKAGE_ROOT, STUDIO_VERSION, build_preflight, check_range, engine, numeric_version,
-                        package_constraints, properties, runtime_order, selected_package, technology_package_element,
-                        within)
+                        package_constraints, properties, runtime_catalog_manifest, runtime_order, selected_package,
+                        technology_package_element, within)
 from .project import SavedFiles, children
 from .windows_msi import INSTALLSTATE_DEFAULT, installed_product
 
@@ -420,7 +420,7 @@ def check_staged_package_selection(reader, path, family, version, installed, pro
 
 
 def simulation_environment(studio, family, simulator_zip=None, *, companion_media=None, package_selectors=None,
-                           manifest_report=None):
+                           manifest_report=None, runtime_root=None):
     pair = simulator_pair(family)
     reader = SavedFiles(studio)
     builders, version = engine(reader)
@@ -440,6 +440,17 @@ def simulation_environment(studio, family, simulator_zip=None, *, companion_medi
     installed = {"mapp6D": candidates, **companions}
     if manifest_report is not None:
         selection = check_staged_package_selection(reader, manifest_report, family, version, installed, package_selectors)
+        staged = selection["stagedManifestReview"]
+        if runtime_root is not None and staged.get("reviewedRuntimeVersion") is not None:
+            source = SavedFiles(runtime_root)
+            manifest = runtime_catalog_manifest(staged["reviewedRuntimeVersion"])
+            node, _ = source.xml(manifest, "Configuration")
+            staged["runtimeCatalog"] = {"state": "verified" if node is not None else "unverified",
+                                        "root": str(source.root), "manifest": manifest.as_posix(),
+                                        "sha256": source.sources.get(manifest.as_posix())}
+            reader.diagnostics.extend(source.diagnostics)
+            if node is None:
+                selection["state"] = "blocked"
     elif package_selectors is not None:
         selection = check_package_selection(reader, version, installed, package_selectors)
     simulator = check_simulator(reader, pair)
@@ -479,6 +490,16 @@ def reviewed_environment(document, family):
     if ("reviewedRuntimeVersion" in staged and
             (not isinstance(runtime, str) or within(runtime, MINIMUM_RUNTIME, None, version_key=runtime_order) is not True)):
         raise ValueError("The workstation report has an invalid reviewed Automation Runtime build")
+    runtime_catalog = None
+    if "runtimeCatalog" in staged:
+        catalog = staged["runtimeCatalog"]
+        manifest = runtime_catalog_manifest(runtime)
+        digest = catalog["sha256"]
+        if (catalog["state"] != "verified" or manifest is None or catalog["manifest"] != manifest.as_posix()
+                or not isinstance(catalog["root"], str) or not catalog["root"]
+                or not isinstance(digest, str) or not SHA256.fullmatch(digest)):
+            raise ValueError("The workstation report has no verified Runtime catalog record for the reviewed release")
+        runtime_catalog = {key: catalog[key] for key in ("root", "manifest", "sha256")}
     studio = environment["studioVersion"]
     if not isinstance(studio, str) or within(studio, MINIMUM_STUDIO, None) is not True:
         raise ValueError("The workstation report must identify a supported Automation Studio build")
@@ -508,14 +529,14 @@ def reviewed_environment(document, family):
     motion = packages["mappMotion"]
     if not eligible_package_versions(motion["selector"], motion["internalVersion"], MINIMUM_MOTION):
         raise ValueError(f"The workstation package selection requires mapp Motion {MINIMUM_MOTION} or later")
-    return studio, runtime, packages
+    return studio, runtime, runtime_catalog, packages
 
 
 def check_environment_report(reader, path, preflight, *, family=None, target_catalog=None):
     review = {"state": "unverified", "receipt": None}
     try:
         document, review["receipt"] = json_snapshot(path, ENVIRONMENT_REPORT_LIMIT)
-        expected_studio, expected_runtime, packages = reviewed_environment(document, family)
+        expected_studio, expected_runtime, expected_catalog, packages = reviewed_environment(document, family)
     except (KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError) as error:
         reader.issue("error", "simulation_environment_report_unverified", path,
                      f"Could not verify the workstation package report. {error}")
@@ -537,6 +558,17 @@ def check_environment_report(reader, path, preflight, *, family=None, target_cat
             reader.issue("error", "simulation_environment_runtime_mismatch", path,
                          f"Reviewed Automation Runtime {expected_runtime} differs from the selected CPU's "
                          f"Runtime {observed_runtime!r}")
+
+    catalog_matches = True
+    if expected_catalog is not None:
+        manifest = preflight["runtime"]["manifest"]
+        runtime_hashes = {row["path"]: row["sha256"] for row in preflight["runtimeSnapshot"]["files"]}
+        actual = {"root": preflight["runtimeRoot"], "manifest": manifest, "sha256": runtime_hashes.get(manifest)}
+        catalog_matches = all(expected_catalog[key] == actual[key] for key in ("manifest", "sha256"))
+        review["runtimeCatalog"] = {"reviewed": expected_catalog, "observed": actual, "matched": catalog_matches}
+        if runtime_matches and not catalog_matches:
+            reader.issue("error", "simulation_environment_runtime_catalog_mismatch", path,
+                         "The selected CPU's Runtime catalog manifest or SHA-256 differs from the workstation review")
 
     hashes = {row["path"]: row["sha256"] for row in preflight["studioSnapshot"]["files"]}
     observed = preflight["technologyPackages"]
@@ -560,7 +592,7 @@ def check_environment_report(reader, path, preflight, *, family=None, target_cat
             reader.issue("error", "simulation_environment_catalog_changed", Path(expected["manifest"]),
                          "The mapp 6D manifest changed between the saved-project preflight and target catalog scan")
 
-    matched = studio_matches and runtime_matches and all(row["matched"] for row in checks.values())
+    matched = studio_matches and runtime_matches and catalog_matches and all(row["matched"] for row in checks.values())
     review.update(state="matched" if matched else "mismatched",
                   reviewedStudioVersion=expected_studio, observedStudioVersion=observed_studio, packages=checks)
     return review

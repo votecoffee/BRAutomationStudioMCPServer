@@ -100,16 +100,22 @@ def engine(source, saved_studio=None):
     return tools, installed
 
 
+def runtime_catalog_manifest(version):
+    key = runtime_order(version)
+    if key is None:
+        return None
+    major, minor, grade = key
+    return Path(f"{grade}{major:02}{minor:02}/SG4/Config.xml")
+
+
 def runtime(source, version, selected_cpu):
     result = {"version": version, "manifest": None}
     if not selected_cpu:
         return result
-    match = RUNTIME_VERSION.fullmatch(version or "")
-    if match is None:
+    path = runtime_catalog_manifest(version)
+    if path is None:
         source.issue("warning", "unverified_runtime", Path("."), f"Runtime {version!r} has no supported AS4 catalog key")
         return result
-    letter, major, minor = match.groups()
-    path = Path(f"{letter.upper()}{int(major):02}{minor}/SG4/Config.xml")
     node, _ = source.xml(path, "Configuration")
     if node is not None:
         result["manifest"] = path.as_posix()

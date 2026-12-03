@@ -451,6 +451,10 @@ def markdown_environment_review(environment, text):
     if "reviewedRuntimeVersion" in environment:
         lines.append(f"- Reviewed AR {text(environment['reviewedRuntimeVersion'])}"
                      f" · selected CPU AR {text(environment['observedRuntimeVersion'])}")
+    if catalog := environment.get("runtimeCatalog"):
+        lines.append(f"- Runtime catalog match {text(catalog['matched'])}"
+                     f" · reviewed SHA-256 {text(catalog['reviewed']['sha256'])}"
+                     f" · selected SHA-256 {text(catalog['observed']['sha256'])}")
     if packages := environment.get("packages"):
         lines.append(f"- Reviewed AS {text(environment['reviewedStudioVersion'])}"
                      f" · selected AS {text(environment['observedStudioVersion'])}")
@@ -528,6 +532,9 @@ def markdown_simulation_environment(response, text):
             lines.extend(["", "### Staged manifest comparison", "", f"- State **{text(staged['state'])}**"])
             if "reviewedRuntimeVersion" in staged:
                 lines.append(f"- Reviewed AR for the saved CPU {text(staged['reviewedRuntimeVersion'])}")
+            if catalog := staged.get("runtimeCatalog"):
+                lines.append(f"- Runtime catalog {text(catalog['state'])} · {text(catalog['manifest'])}"
+                             f" · SHA-256 {text(catalog['sha256'])}")
             if receipt := staged.get("receipt"):
                 lines.append(f"- Staged review SHA-256 {receipt['sha256']}")
             for name, check in staged.get("packages", {}).items():

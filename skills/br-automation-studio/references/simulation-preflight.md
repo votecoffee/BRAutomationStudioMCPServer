@@ -56,6 +56,8 @@ Read `simulationEnvironment.packageSelection.stagedManifestReview` for the recei
 
 Save both JSON responses for the handoff. When `packageSelection.state` is `inputs_present`, carry the workstation response into the saved project. With br-studio 0.136.0 or later, the matched workstation report also carries the staged proposal's `reviewedRuntimeVersion` for the saved-project check. [Carry the workstation package review into the saved project](#carry-the-workstation-package-review-into-the-saved-project)
 
+With br-studio 0.137.0 or later, add `runtimeRoot` alongside `manifestReport` to verify the reviewed release's `SG4/Config.xml` under the shared Runtime catalog. Use the directory containing release folders such as `J0493`. The workstation report records the relative manifest path and SHA-256 in `stagedManifestReview.runtimeCatalog`. A missing or unreadable configuration blocks the requested check.
+
 ## Verify the 2.7 companion ZIPs
 
 With br-studio 0.48.0 or later, either simulation operation accepts these optional paths alongside `simulatorZip`.
@@ -99,7 +101,7 @@ With br-studio 0.89.0 or later, save the JSON response from `simulation_environm
 
 The tool compares the reviewed Automation Studio version and all three exact selectors, internal build versions and manifest SHA-256 values with the selected catalog and saved project. Read `simulationPreflight.environmentReview` for the receipt hash and the compared values. An unavailable comparison or changed selector, Studio build, or manifest blocks the preflight. A different catalog root can match when it provides the same reviewed versions and manifest bytes.
 
-When the workstation report retains `reviewedRuntimeVersion`, br-studio 0.136.0 or later also requires the selected CPU to use that exact Runtime release. Read the reviewed and observed Runtime versions in `environmentReview`. A saved selection can satisfy the package ranges and still differ from the reviewed release. Check the simulator registration, native export and libraries in the same preflight. Use the same receipt to [pin the workstation review in the native build](native-build.md#keep-the-workstation-package-review-with-the-build).
+When the workstation report retains `reviewedRuntimeVersion`, br-studio 0.136.0 or later also requires the selected CPU to use that exact Runtime release. Read the reviewed and observed Runtime versions in `environmentReview`. When the report has a verified Runtime catalog, the saved-project preflight and the native build planner also compare the selected CPU's manifest path and SHA-256. A relocated catalog can match by file identity. A saved selection can satisfy the package ranges and still differ from the reviewed release. Check the simulator registration, native export and libraries in the same preflight. Use the same receipt to [pin the workstation review in the native build](native-build.md#keep-the-workstation-package-review-with-the-build).
 
 ## Verify the installed companion builds
 

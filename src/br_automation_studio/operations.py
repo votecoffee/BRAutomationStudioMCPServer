@@ -153,11 +153,14 @@ def run_simulation_environment(arguments, request_directory):
             CATALOG_VERSION.fullmatch(value) is None or numeric_version(value) is None for value in selectors.values())):
         raise InvalidRequest("Supply all three numeric package selectors together: mapp6DSelector, "
                              "mappMotionSelector and mappViewSelector")
+    if "runtimeRoot" in arguments and "manifestReport" not in arguments:
+        raise InvalidRequest("runtimeRoot needs manifestReport to identify the reviewed Runtime release")
     return simulation_environment(request_directory / arguments["studioRoot"], arguments["targetMapp6D"],
                                   request_directory / media if media is not None else None,
                                   companion_media=simulation_companion_media(arguments, request_directory),
                                   package_selectors=selectors or None,
-                                  manifest_report=report_path(arguments, request_directory, "manifestReport"))
+                                  manifest_report=report_path(arguments, request_directory, "manifestReport"),
+                                  runtime_root=report_path(arguments, request_directory, "runtimeRoot"))
 
 
 def report_path(arguments, request_directory, key):
@@ -697,6 +700,8 @@ SIMULATION_ENVIRONMENT = Operation(
         **SIMULATION_ARGUMENTS,
         "manifestReport": {"type": "string", "minLength": 1,
                            "description": "Optional simulation_manifest_review response to match against the catalog."},
+        "runtimeRoot": {"type": "string", "minLength": 1,
+                        "description": "Shared AS4 Runtime catalog root to check for the release in manifestReport."},
         **{f"{name}Selector": {"type": "string", "minLength": 3,
                                "description": f"Exact proposed {name} selector. Supply all three selectors together."}
            for name in SIMULATION_PACKAGES},
