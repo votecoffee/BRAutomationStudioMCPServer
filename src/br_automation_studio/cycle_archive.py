@@ -9,7 +9,7 @@ from .json_io import read_json
 from .launchpad_build import RETAINED
 from .native_build import (RETAINED_ENVIRONMENT_REPORT, RETAINED_SIMULATION_PREFLIGHT_REPORT,
                            check_source, fingerprint, identity, source_tree, stage_inputs, write_json)
-from .ruc_review import RECEIPT_LIMIT
+from .ruc_review import DIGEST, RECEIPT_LIMIT
 from .runtime_capture import CAPTURE_COPY
 from .station_trace import TRACE_LIMIT
 
@@ -47,6 +47,9 @@ class ArchiveInventory:
             raise ValueError(f"Archive member {entry['path']} differs from its recorded size or SHA-256")
         self.files[entry["path"]] = entry
         return path
+
+    def entries(self):
+        return sorted(self.files.values(), key=lambda row: row["path"])
 
 
 def collect_job(inventory, directory):
@@ -89,12 +92,14 @@ def read_cycle_request(path):
     return request
 
 
-def cycle_archive_review(cycle_request, execute):
+def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=None):
     root = cycle_request.parent.resolve()
     inventory = ArchiveInventory(root)
     result = {"state": "issues", "root": str(root), "files": [], "replays": {}}
     report = {"cycleArchiveReview": result, "diagnostics": [], "evidence": "saved_archive_inventory"}
     try:
+        if expected_inventory_sha256 is not None and not DIGEST.fullmatch(expected_inventory_sha256):
+            raise ValueError("expectedInventorySha256 must be a SHA-256 with 64 lowercase hex characters")
         request = read_cycle_request(inventory.collect(cycle_request.name))
         args = request["arguments"]
         paths = {}
@@ -114,6 +119,17 @@ def cycle_archive_review(cycle_request, execute):
             companion = status.parent / RETAINED_ENVIRONMENT_REPORT
             inventory.collect(companion)
             cycle_args["hmiEnvironmentReport"] = companion.as_posix()
+        result["files"] = inventory.entries()
+        digest = identity(result["files"])
+        if expected_inventory_sha256 is not None:
+            matched = digest == expected_inventory_sha256
+            result["inventoryExpectation"] = {"state": "matched" if matched else "mismatched",
+                                              "expectedSha256": expected_inventory_sha256, "observedSha256": digest}
+            if not matched:
+                report["diagnostics"].append({"severity": "error", "scope": "cycle_archive",
+                                              "code": "cycle_archive_inventory_mismatch", "path": cycle_request.name,
+                                              "message": "The archive inventory differs from its reviewed SHA-256"})
+                return report
         responses = {
             "cycle": execute(request | {"arguments": cycle_args}, root),
             "hold": execute(request | {"operation": "held_status_scan_review", "arguments": {
@@ -133,11 +149,11 @@ def cycle_archive_review(cycle_request, execute):
                       captureKind=cycle.get("cycleHmiReview", {}).get("captureKind"),
                       sessionId=smoke.get("sessionId"), holdWindow=hold.get("window"))
     except ARCHIVE_ERRORS as error:
+        result["files"] = inventory.entries()
         report["diagnostics"].append({"severity": "error", "scope": "cycle_archive", "code": "cycle_archive_input",
                                       "path": cycle_request.name, "message": str(error)})
-    result["files"] = sorted(inventory.files.values(), key=lambda row: row["path"])
     if result["state"] == "matched":
-        result["inventorySha256"] = identity(result["files"])
+        result["inventorySha256"] = digest
     return report
 
 
@@ -214,11 +230,14 @@ def cycle_archive_create(cycle_request, destination, execute):
 
         cycle = destination / "cycle-review-request.json"
         write_json(cycle, request | {"arguments": args | {key: targets[key].as_posix() for key in paths}})
+        report = cycle_archive_review(cycle, execute)
+        replay_args = {"cycleRequest": cycle.name}
+        if digest := report["cycleArchiveReview"].get("inventorySha256"):
+            replay_args["expectedInventorySha256"] = digest
         replay = destination / "archive-request.json"
         write_json(replay, {"schemaVersion": 1, "workspace": request["workspace"], "operation": "cycle_archive_review",
-                            "arguments": {"cycleRequest": cycle.name}})
+                            "arguments": replay_args})
         creation["archiveRequest"] = str(replay)
-        report = cycle_archive_review(cycle, execute)
         report["cycleArchiveCreate"] = creation
         return report
     except ARCHIVE_ERRORS as error:

@@ -1133,9 +1133,13 @@ CYCLE_ARCHIVE_REVIEW = Operation(
     arguments={
         "cycleRequest": {"type": "string", "minLength": 1,
                          "description": "Saved cycle_trace_review JSON request at the archive root."},
+        "expectedInventorySha256": {"type": "string", "minLength": 64,
+                                    "description": "Reviewed inventory SHA-256 to require before either replay."},
     },
     required=("cycleRequest",),
-    handler=lambda arguments, directory: cycle_archive_review(directory / arguments["cycleRequest"], execute),
+    handler=lambda arguments, directory: cycle_archive_review(
+        directory / arguments["cycleRequest"], execute,
+        expected_inventory_sha256=arguments.get("expectedInventorySha256")),
 )
 CYCLE_ARCHIVE_CREATE = Operation(
     name="cycle_archive_create",

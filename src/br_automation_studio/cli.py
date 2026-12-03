@@ -33,6 +33,10 @@ def markdown(response):
             lines.append(f"- {text(name.title())} replay {text(state)}")
         if digest := archive.get("inventorySha256"):
             lines.append(f"- Inventory SHA-256 {digest}")
+        if expected := archive.get("inventoryExpectation"):
+            lines.append(f"- Expected inventory {text(expected['state'])} · {expected['expectedSha256']}")
+            if expected["state"] != "matched":
+                lines.append(f"- Observed inventory SHA-256 {expected['observedSha256']}")
         lines.extend(markdown_diagnostics(report["diagnostics"], text))
         return "\n".join(lines)
     if "rucReview" in report:
