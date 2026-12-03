@@ -206,7 +206,8 @@ def launchpad_build_inputs(arguments, request_directory):
     read_axes = arguments.get("launchPadReadAxes")
     require_traffic_details = arguments.get("requireTrafficDetails", False)
     if not (verify_layout or verify_positions or verify_rules or verify_recovery or verify_motion_limits or widget is not None
-            or require_traffic_details or read_axes is not None or arguments.keys() & (required | {"nameMap"})):
+            or require_traffic_details or read_axes is not None
+            or arguments.keys() & (required | {"nameMap", "launchPadExportReport"})):
         return None
     if missing := required - arguments.keys():
         raise InvalidRequest(f"Missing LaunchPad build inputs: {', '.join(sorted(missing))}")
@@ -220,7 +221,8 @@ def launchpad_build_inputs(arguments, request_directory):
                                 verify_layout=verify_layout, verify_positions=verify_positions, widget_id=widget,
                                 verify_rules=verify_rules, verify_recovery=verify_recovery,
                                 verify_motion_limits=verify_motion_limits, read_axes=read_axes,
-                                require_traffic_details=require_traffic_details)
+                                require_traffic_details=require_traffic_details,
+                                export_report=report_path(arguments, request_directory, "launchPadExportReport"))
 
 
 def build_plan(arguments, request_directory):
@@ -747,6 +749,10 @@ BUILD_PLAN = Operation(
         "statusBindingFile": {**STATUS_BINDING_FILE,
                               "description": "Pin the four role-labeled held-status bindings with the startup heartbeat."},
         "launchPadExport": SIMULATION_PREFLIGHT.arguments["launchPadExport"],
+        "launchPadExportReport": {
+            "type": "string", "minLength": 1,
+            "description": "Completed launchpad_export_review JSON to verify and retain with the build job.",
+        },
         "environmentReport": SIMULATION_PREFLIGHT.arguments["environmentReport"],
         "simulationPreflightReport": {
             "type": "string", "minLength": 1,

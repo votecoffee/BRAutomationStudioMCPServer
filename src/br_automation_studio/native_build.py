@@ -330,6 +330,12 @@ def plan_build(path, studio_root, runtime_root=None, configuration=None, cpu=Non
                 issue(report, "error", "simulation_preflight_report_mismatch",
                       f"The reviewed LaunchPad inputs differ from the saved-project preflight ({', '.join(changed)})")
                 return report
+            export_report = route["files"].get("exportReview")
+            reviewed_digest = simulation_review.get("launchPadExportReportSha256")
+            if export_report is not None and reviewed_digest is not None and export_report["sha256"] != reviewed_digest:
+                issue(report, "error", "simulation_preflight_report_mismatch",
+                      "The selected LaunchPad export review receipt differs from the saved-project preflight")
+                return report
         if verify_layout:
             try:
                 route["layout"] = plan_launchpad_layout(launchpad_inputs, route, report["trafficManagers"],

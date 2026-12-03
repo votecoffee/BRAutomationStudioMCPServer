@@ -837,7 +837,32 @@ class BuildPreflightTests(unittest.TestCase):
         options = route | {"environmentReport": "workstation.json", "simulationPreflightReport": "preflight.json"}
         plan = self.native_request("build_plan", **options)["result"]["buildPlan"]
         summary = plan["manifest"]["simulationPreflightReview"]
-        self.assertEqual(summary["launchPadExportReportSha256"], sha256(export_receipt.read_bytes()).hexdigest())
+        export_review_bytes = export_receipt.read_bytes()
+        self.assertEqual(summary["launchPadExportReportSha256"], sha256(export_review_bytes).hexdigest())
+        retained = options | {"launchPadExportReport": export_receipt.name}
+        pinned = self.native_request("build_plan", **retained)
+        plan = pinned["result"]["buildPlan"]
+        self.assertEqual(plan["manifest"]["launchPadRoute"]["files"]["exportReview"]["sha256"],
+                         summary["launchPadExportReportSha256"])
+
+        export_receipt.write_bytes(export_review_bytes + b"\n")
+        changed_report = self.native_request("build_plan", **retained)["result"]
+        self.assertIsNone(changed_report["buildPlan"])
+        self.assertIn("receipt differs from", changed_report["diagnostics"][-1]["message"])
+        export_receipt.write_bytes(export_review_bytes)
+
+        def stage_and_change(manifest, destination):
+            stage_inputs(manifest, destination)
+            export_receipt.write_bytes(export_review_bytes + b"\n")
+
+        with (patch("br_automation_studio.native_build.stage_inputs", side_effect=stage_and_change),
+              patch("br_automation_studio.native_build.run_build") as worker):
+            late = self.native_request("build_execute", **retained, planSha256=plan["sha256"],
+                                       jobDirectory="changed-export-review")["result"]
+            worker.assert_not_called()
+        self.assertEqual(late["nativeBuild"]["status"], "not_dispatched")
+        self.assertIn("launchpad/export-review.json", late["diagnostics"][-1]["message"])
+        export_receipt.write_bytes(export_review_bytes)
 
         export.write_bytes(raw + b"\n")
         wrong_export = self.simulation(**args)

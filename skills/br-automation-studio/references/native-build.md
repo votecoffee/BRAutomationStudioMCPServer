@@ -79,6 +79,8 @@ Review any warnings on an `inputs_present` or `review_required` preflight and lo
 
 With br-studio 0.51.0 or later, use the same `launchPadProject`, `launchPadReadback` and `launchPadExport` inputs from [export review](launchpad-route-review.md#compare-the-export-before-import) and add the imported `managerId` to both build requests. Supply `nameMap` if the imported objects were renamed. The plan checks that the export matches its save and that the selected saved manager has the same named, typed objects and directed edges. The reviewed input hashes become part of the build plan SHA-256.
 
+With br-studio 0.139.0 or later, add `launchPadExportReport` to both build requests to verify and retain the completed `launchpad_export_review` response as `launchpad/export-review.json`. The build compares the report's save, readback and export hashes to its selected inputs. If the saved-project preflight pins an export report, select that same report. RUC review and portable cycle archives include the retained report with the other LaunchPad files.
+
 Before dispatch, execution retains and rehashes the exact evidence under the job directory's `launchpad/` subdirectory. Keep that directory with the plan, job receipt and RUC. The [RUC review](ruc-review.md) rehashes the retained files and checks the compiled manager's route. Automation Studio's native import and the saved geometry, process and runtime checks have their own review steps.
 
 ### Pin the imported segment grid

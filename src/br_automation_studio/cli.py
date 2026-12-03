@@ -267,6 +267,8 @@ def markdown(response):
                              f" → {text(binding['domId'])}")
         if route := plan["manifest"].get("launchPadRoute"):
             lines.append(f"- LaunchPad route for {text(route['manager'])} · Export SHA-256 {route['files']['export']['sha256']}")
+            if export_report := route["files"].get("exportReview"):
+                lines.append(f"- Pinned LaunchPad export review SHA-256 {export_report['sha256']}")
             if layout := route.get("layout"):
                 lines.append(f"- LaunchPad layout {text(layout['layoutId'])} · {layout['grid']['count']} segments")
             if positions := route.get("positions"):
@@ -625,6 +627,8 @@ def markdown_ruc(response, text):
     if launchpad := review.get("launchPadRoute"):
         lines.append(f"- LaunchPad route {text(launchpad['state'])} · Manager {text(launchpad['manager'])}"
                      f" · Export SHA-256 {launchpad['files']['export']['sha256']}")
+        if export_report := launchpad["files"].get("exportReview"):
+            lines.append(f"- Retained LaunchPad export review SHA-256 {export_report['sha256']}")
         if layout := launchpad.get("layout"):
             lines.append(f"- Compiled LaunchPad layout {text(layout['state'])} · {text(layout.get('path'))}")
         if positions := launchpad.get("positions"):

@@ -8,7 +8,8 @@ from shutil import copyfile
 
 from .assembly_io import assembly_io_values, comparison as io_comparison, pinned_assembly_io
 from .launchpad_baseline import compare_cycle, names_for, nonempty, read_launchpad_save, route_baseline
-from .launchpad_export import launchpad_export_files, review_launchpad_export
+from .launchpad_export import (check_launchpad_export_report, launchpad_export_files, launchpad_export_hashes,
+                               review_launchpad_export)
 from .launchpad_layout import compare_layout, linked_layout, master_offsets, native_segments
 from .launchpad_motion import LIMIT_UNITS, assembly_limits, compare_limit, exit_parameters, missing_exit_parameters, read_limit
 from .launchpad_recovery import MODES, STARTING_FLAGS, as_declaration, declaration_values, recovery_matches, review_recovery
@@ -20,6 +21,7 @@ RETAINED = {
     "project": Path("launchpad/source.lpj"),
     "readback": Path("launchpad/readback.json"),
     "export": Path("launchpad/export.x6d"),
+    "exportReview": Path("launchpad/export-review.json"),
     "nameMap": Path("launchpad/name-map.json"),
 }
 
@@ -39,6 +41,7 @@ class LaunchPadBuildInputs:
     verify_motion_limits: bool = False
     read_axes: list[str] | None = None
     require_traffic_details: bool = False
+    export_report: Path | None = None
 
 
 def selected_manager(manager, managers):
@@ -69,6 +72,14 @@ def plan_launchpad_route(inputs, managers):
     if review["state"] != "matched":
         raise ValueError(f"The LaunchPad export must match the saved cycle: {report['diagnostics'][0]['message']}")
     evidence = launchpad_export_files(review)
+    if inputs.export_report is not None:
+        reader = SavedFiles(inputs.export_report.parent)
+        prior = check_launchpad_export_report(reader, inputs.export_report, evidence["export"])
+        if prior["state"] != "matched":
+            raise ValueError(reader.diagnostics[0]["message"])
+        if launchpad_export_hashes(evidence) != launchpad_export_hashes(prior["files"]):
+            raise ValueError("The LaunchPad save or readback differs from the selected export review")
+        evidence["exportReview"] = prior["receipt"]
     objects = review["expectedObjects"]
     renames, mapping = names_for(objects, inputs.name_map)
     if mapping is not None:
