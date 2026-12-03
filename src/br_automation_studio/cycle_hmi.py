@@ -256,18 +256,28 @@ def check_recipe_display_binding(review_binding, ruc, role, recorded):
             "savedBinding": selected["saved"]["binding"], "compiledBinding": selected["compiled"]["binding"]}
 
 
-def check_recipe_display(hmi, witness, recipe, widgets, result, verify_binding):
+def check_recipe_display(hmi, witness, ruc, recipe, widgets, result, verify_binding):
     review = result["recipeDisplayReview"] = {
         "state": "issues", "recipeReadbackSha256": recipe["receipt"]["sha256"],
         "sessionId": result["sessionId"], "values": {},
     }
-    bindings = witness.get("recipeDisplayBindings")
+    pins = ruc.get("recipeDisplayBindings")
+    pinned = None
+    if pins is not None:
+        if set(pins) != set(RECIPE_DISPLAY_ROLES):
+            raise TraceIssue("cycle_hmi_recipe_display_bindings", "The RUC needs both pinned recipe display roles")
+        pinned = {role: pins[role]["stringIdentifier"] for role in RECIPE_DISPLAY_ROLES}
+    bindings = witness.get("recipeDisplayBindings", pinned)
     if (not isinstance(bindings, dict) or set(bindings) != set(RECIPE_DISPLAY_ROLES)
             or not all(isinstance(value, str) and value.strip() and "\0" not in value for value in bindings.values())
             or len(set(bindings.values())) != len(RECIPE_DISPLAY_ROLES)
             or set(bindings.values()) & {witness["heartbeatIdentifier"], *witness["bindings"].values()}):
         raise TraceIssue("cycle_hmi_recipe_display_bindings",
                          "Supply separate hmi.recipeDisplayBindings identifiers for recipeName and productLabel")
+    if pinned is not None and bindings != pinned:
+        raise TraceIssue("cycle_hmi_recipe_display_bindings",
+                         "The cycle descriptor's recipe display identifiers differ from the pinned RUC bindings")
+    review["bindingSource"] = "descriptor" if "recipeDisplayBindings" in witness else "pinned_ruc"
     for row in hmi["statusBindingReviews"]:
         role = row.get("role")
         if role in RECIPE_DISPLAY_ROLES and bindings[role] != row["bindingReview"]["stringIdentifier"]:
@@ -531,7 +541,7 @@ def check_cycle_hmi(cycle, trace, ruc, document, result, *, require_session_capt
     if recipe_display is not None:
         if verify_recipe_binding is None:
             raise ValueError("Recipe display review needs a saved and compiled binding check")
-        check_recipe_display(hmi, witness, recipe_display, widgets, result, verify_recipe_binding)
+        check_recipe_display(hmi, witness, ruc, recipe_display, widgets, result, verify_recipe_binding)
     if assembly_route is not None:
         check_assembly_widget(ruc, reviewed, hmi["browser"], assembly_route, result)
         if require_traffic_mapping_lines:

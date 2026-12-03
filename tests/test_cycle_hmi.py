@@ -651,6 +651,7 @@ class CycleHmiTest(unittest.TestCase):
         verify_binding = partial(check_recipe_display_binding, review_binding, self.ruc)
         display = self.check(recipe_display=recipe, verify_recipe_binding=verify_binding)["recipeDisplayReview"]
         self.assertEqual(display["state"], "matched")
+        self.assertEqual(display["bindingSource"], "descriptor")
         self.assertEqual(display["recipeReadbackSha256"], "c" * 64)
         self.assertEqual(display["sessionId"], self.trace["hmi"]["sessionId"])
         label = display["values"]["productLabel"]
@@ -686,6 +687,33 @@ class CycleHmiTest(unittest.TestCase):
                     self.assertEqual(issue.exception.code, code)
                 finally:
                     fields[key] = original
+
+        witness = self.trace["hmi"]
+        witness.pop("recipeDisplayBindings")
+        with self.assertRaisesRegex(TraceIssue, "Supply separate hmi.recipeDisplayBindings"):
+            self.check(recipe_display=recipe, verify_recipe_binding=verify_binding)
+
+        pins = {}
+        for role, identifier in identifiers.items():
+            row = next(row for row in self.hmi["statusBindingReviews"]
+                       if row["bindingReview"]["stringIdentifier"] == identifier)
+            row["role"] = role
+            pins[role] = deepcopy(row["bindingReview"])
+        self.ruc["recipeDisplayBindings"] = pins
+
+        automatic = self.check(recipe_display=recipe, verify_recipe_binding=verify_binding)["recipeDisplayReview"]
+        self.assertEqual(automatic["bindingSource"], "pinned_ruc")
+        self.assertEqual(automatic["values"], display["values"])
+
+        witness["recipeDisplayBindings"] = dict(identifiers)
+        explicit = self.check(recipe_display=recipe, verify_recipe_binding=verify_binding)["recipeDisplayReview"]
+        self.assertEqual(explicit, display)
+
+        witness["recipeDisplayBindings"] = {
+            "recipeName": identifiers["productLabel"], "productLabel": identifiers["recipeName"],
+        }
+        with self.assertRaisesRegex(TraceIssue, "differ from the pinned RUC bindings"):
+            self.check(recipe_display=recipe, verify_recipe_binding=verify_binding)
 
     def test_status_needs_quality_and_agreement_in_every_observation_window(self):
         for fields, key, value, code in (

@@ -1158,6 +1158,9 @@ def markdown_recipe_display(report, text):
     if display is None:
         return []
     lines = [f"- HMI recipe display {text(display['state'])}"]
+    if source := display.get("bindingSource"):
+        source_label = "pinned RUC" if source == "pinned_ruc" else "cycle descriptor"
+        lines.append(f"  - Binding identifiers from the {source_label}")
     for role, row in display["values"].items():
         lines.append(f"  - {text(role)} {text(row['value'])} · Widget {text(row['widget'])} · Node {text(row['identifier'])}")
         if readback := row.get("bindingReadback"):

@@ -80,7 +80,7 @@ Read `cycleTraceReview.recipeContinuityReview` for the unique PLC scan count, in
 
 ### Match the recipe and product label shown in the HMI
 
-With br-studio 0.150.0 or later, set `requireHmiRecipeDisplay` with `recipeReadback` and `hmiStatusReport`. The option also requires continuous PLC recipe evidence through the same-session reopen. In the cycle descriptor, select the two distinct read-only String sources by their OPC UA identifiers. When the build pins the recipe display roles, use those same identifiers and role labels in the HMI request and descriptor. [Pin the recipe display bindings](native-build.md#pin-the-recipe-display-bindings)
+With br-studio 0.150.0 or later, set `requireHmiRecipeDisplay` with `recipeReadback` and `hmiStatusReport`. The option also requires continuous PLC recipe evidence through the same-session reopen. Use the same recipe role labels in the HMI request as in the build. With br-studio 0.153.0 or later, the cycle review can take both identifiers from the verified RUC pins. When you supply `hmi.recipeDisplayBindings`, its identifiers must agree with the pins if present. Supply the following mapping for builds with unpinned recipe displays. [Pin the recipe display bindings](native-build.md#pin-the-recipe-display-bindings)
 
 ```json
 {
@@ -93,7 +93,7 @@ With br-studio 0.150.0 or later, set `requireHmiRecipeDisplay` with `recipeReadb
 }
 ```
 
-The cycle reviewer matches the smoke request's text expectations, the direct before and after reads and the initial and reopened widget text to the recorded recipe. It checks the String type, read-only access and Good quality. With br-studio 0.151.0 or later, the reviewer also reads each selected binding from the saved project and compiled RUC and compares it with the status receipt's binding and source snapshot. Read `recipeDisplayReview.values` under the cycle HMI or archive review for the verified values and `bindingReadback` evidence. The readback identifies the saved and compiled binding files, saved-input snapshot and package hashes. Preserve labels such as `"0007"` as exact text. [Capture the HMI text observations](arsim-hmi-smoke.md#verify-read-only-text-on-both-hmi-loads)
+The cycle reviewer matches the smoke request's text expectations, the direct before and after reads and the initial and reopened widget text to the recorded recipe. It checks the String type, read-only access and Good quality. With br-studio 0.151.0 or later, the reviewer also reads each selected binding from the saved project and compiled RUC and compares it with the status receipt's binding and source snapshot. Read `recipeDisplayReview.values` under the cycle HMI or archive review for the verified values and `bindingReadback` evidence. The readback identifies the saved and compiled binding files, saved-input snapshot and package hashes. Read `recipeDisplayReview.bindingSource` for the origin of the selected identifiers. Preserve labels such as `"0007"` as exact text. [Capture the HMI text observations](arsim-hmi-smoke.md#verify-read-only-text-on-both-hmi-loads)
 
 ### Check recipe continuity during inspection
 
