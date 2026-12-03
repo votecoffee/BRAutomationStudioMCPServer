@@ -8,7 +8,7 @@ from shutil import copyfile
 
 from .assembly_io import assembly_io_values, comparison as io_comparison, pinned_assembly_io
 from .launchpad_baseline import compare_cycle, names_for, nonempty, read_launchpad_save, route_baseline
-from .launchpad_export import review_launchpad_export
+from .launchpad_export import launchpad_export_files, review_launchpad_export
 from .launchpad_layout import compare_layout, linked_layout, master_offsets, native_segments
 from .launchpad_motion import LIMIT_UNITS, assembly_limits, compare_limit, exit_parameters, missing_exit_parameters, read_limit
 from .launchpad_recovery import MODES, STARTING_FLAGS, as_declaration, declaration_values, recovery_matches, review_recovery
@@ -68,12 +68,7 @@ def plan_launchpad_route(inputs, managers):
     review = report["exportReview"]
     if review["state"] != "matched":
         raise ValueError(f"The LaunchPad export must match the saved cycle: {report['diagnostics'][0]['message']}")
-    source = review["launchPad"]
-    evidence = {
-        "project": {"path": source["sourcePath"], "sha256": source["sourceSha256"]},
-        "readback": {"path": source["readbackPath"], "sha256": source["readbackSha256"]},
-        "export": {key: review["export"][key] for key in ("path", "sha256")},
-    }
+    evidence = launchpad_export_files(review)
     objects = review["expectedObjects"]
     renames, mapping = names_for(objects, inputs.name_map)
     if mapping is not None:

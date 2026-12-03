@@ -813,6 +813,57 @@ class BuildPreflightTests(unittest.TestCase):
 
     @patch("br_automation_studio.simulation_preflight.installed_product",
            return_value={"stateCode": 5, "version": "1.25.53"})
+    def test_build_checks_the_save_and_readback_from_the_export_review(self, msi):
+        self.prepare_simulation()
+        export, raw, route = self.launchpad_route()
+        request = {"schemaVersion": 1, "workspace": "preflight", "operation": "launchpad_export_review",
+                   "arguments": {key: route[key] for key in ("launchPadProject", "launchPadReadback", "launchPadExport")}}
+        reviewed = execute(request, self.root)
+        self.assertEqual(reviewed["status"], "complete")
+        export_receipt = self.root / "export-review.json"
+        self.put(export_receipt, json.dumps(reviewed))
+        workstation = execute({"schemaVersion": 1, "workspace": "preflight", "operation": "simulation_environment",
+                               "arguments": {"studioRoot": "Install/AS412", "targetMapp6D": "2.7",
+                                             "mapp6DSelector": "2.7.0", "mappMotionSelector": "5.29.1",
+                                             "mappViewSelector": "5.24.5"}}, self.root)
+        self.put(self.root / "workstation.json", json.dumps(workstation))
+        args = {"environmentReport": "workstation.json", "launchPadExport": export.name,
+                "launchPadExportReport": export_receipt.name}
+
+        preflight = self.simulation(**args)
+        self.assertEqual(preflight["status"], "complete", preflight["result"]["diagnostics"])
+        self.assertIn("LaunchPad export review matched", markdown(preflight))
+        self.put(self.root / "preflight.json", json.dumps(preflight))
+        options = route | {"environmentReport": "workstation.json", "simulationPreflightReport": "preflight.json"}
+        plan = self.native_request("build_plan", **options)["result"]["buildPlan"]
+        summary = plan["manifest"]["simulationPreflightReview"]
+        self.assertEqual(summary["launchPadExportReportSha256"], sha256(export_receipt.read_bytes()).hexdigest())
+
+        export.write_bytes(raw + b"\n")
+        wrong_export = self.simulation(**args)
+        self.assertEqual(wrong_export["status"], "issues")
+        self.assertEqual(wrong_export["result"]["diagnostics"][-1]["code"], "launchpad_export_report_mismatch")
+        export.write_bytes(raw)
+
+        readback = self.root / route["launchPadReadback"]
+        readback.write_bytes(readback.read_bytes() + b"\n")
+        self.assertEqual(execute(request, self.root)["status"], "complete")
+        changed = self.native_request("build_plan", **options)["result"]
+        self.assertIsNone(changed["buildPlan"])
+        self.assertIn("(readback)", changed["diagnostics"][-1]["message"])
+
+        lpj = self.root / route["launchPadProject"]
+        lpj.write_bytes(lpj.read_bytes() + b"alternate")
+        updated = json.loads(readback.read_bytes())
+        updated["source"]["sha256"] = sha256(lpj.read_bytes()).hexdigest()
+        self.put(readback, json.dumps(updated))
+        self.assertEqual(execute(request, self.root)["status"], "complete")
+        changed = self.native_request("build_plan", **options)["result"]
+        self.assertIsNone(changed["buildPlan"])
+        self.assertIn("(project, readback)", changed["diagnostics"][-1]["message"])
+
+    @patch("br_automation_studio.simulation_preflight.installed_product",
+           return_value={"stateCode": 5, "version": "1.25.53"})
     def test_build_requires_the_same_saved_project_simulation_preflight(self, msi):
         self.prepare_simulation()
         export, raw, route = self.launchpad_route()

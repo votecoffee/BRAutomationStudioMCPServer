@@ -1,12 +1,16 @@
 """Read the LaunchPad export groups observed in the AS4 2.2 importer."""
 
 from hashlib import sha256
+import re
 from xml.etree import ElementTree as ET
 
+from .json_io import json_snapshot
 from .launchpad_baseline import compare_cycle, nonempty, read_launchpad_save, records, route_baseline
 from .project import ProjectXml, SavedFiles, XML_LIMIT
 
 
+EXPORT_REPORT_LIMIT = 16 * 1024 * 1024
+SHA256 = re.compile(r"[0-9a-f]{64}")
 GROUPS = {
     "Segments": None,
     "Stations": "NbOfStations",
@@ -112,6 +116,51 @@ def export_graph(groups):
     if not successors_seen:
         raise ValueError("Could not find any of the observed NextStations, NextWaypoints, NextGates or NextBranches groups")
     return {"objects": [row for _, row in by_id.values()], "edges": edges}, unresolved
+
+
+def launchpad_export_files(review):
+    source = review["launchPad"]
+    return {
+        "project": {"path": source["sourcePath"], "sha256": source["sourceSha256"]},
+        "readback": {"path": source["readbackPath"], "sha256": source["readbackSha256"]},
+        "export": {key: review["export"][key] for key in ("path", "sha256")},
+    }
+
+
+def launchpad_export_hashes(files):
+    hashes = {key: files[key]["sha256"] for key in ("project", "readback", "export")}
+    if any(not isinstance(digest, str) or not SHA256.fullmatch(digest) for digest in hashes.values()):
+        raise ValueError("The LaunchPad export review needs SHA-256 identities for the save, readback and export")
+    return hashes
+
+
+def check_launchpad_export_report(reader, path, export):
+    review = {"state": "unverified", "receipt": None}
+    try:
+        document, review["receipt"] = json_snapshot(path, EXPORT_REPORT_LIMIT)
+        if (not isinstance(document, dict) or type(document.get("schemaVersion")) is not int
+                or document["schemaVersion"] != 1 or document.get("operation") != "launchpad_export_review"):
+            raise ValueError("Select a schemaVersion 1 launchpad_export_review JSON response")
+        result = document["result"]
+        saved = result["exportReview"]
+        if (document["status"] != "complete" or saved["state"] != "matched"
+                or result["evidence"] != "launchpad_export_readback"
+                or not isinstance(result["diagnostics"], list)
+                or any(row["severity"] != "info" for row in result["diagnostics"])):
+            raise ValueError("The LaunchPad export review must match the saved cycle")
+        files = launchpad_export_files(saved)
+        hashes = launchpad_export_hashes(files)
+        if export is None:
+            raise ValueError("Select the .x6d file reviewed in the receipt")
+    except (AttributeError, KeyError, OSError, RecursionError, RuntimeError, TypeError, ValueError) as error:
+        reader.issue("error", "launchpad_export_report_unverified", path, str(error))
+        return review
+    matched = export["sha256"] == hashes["export"]
+    review.update(state="matched" if matched else "mismatched", files=files, observedExportSha256=export["sha256"])
+    if not matched:
+        reader.issue("error", "launchpad_export_report_mismatch", path,
+                     "The selected LaunchPad export SHA-256 differs from the reviewed export")
+    return review
 
 
 def review_launchpad_export(lpj, readback, export):

@@ -223,6 +223,10 @@ def markdown(response):
                 lines.append(f"- LaunchPad export structure {text(structure['state'])}")
                 for group in structure.get("groups", ()):
                     lines.append(f"  - {text(group['id'])} · Records {group['count']}")
+        if export_review := simulation.get("launchPadExportReview"):
+            lines.append(f"- LaunchPad export review {text(export_review['state'])}")
+            if receipt := export_review.get("receipt"):
+                lines.append(f"  - Export review receipt SHA-256 {text(receipt['sha256'])}")
     if environment := report.get("environmentReview"):
         lines.extend(markdown_environment_review(environment, text))
     if preflight := report.get("simulationPreflightReview"):
@@ -230,6 +234,8 @@ def markdown(response):
                       f"- {text(preflight['state'])} · mapp 6D {text(preflight['targetMapp6D'])}"
                       f" · Prerequisites {text(preflight['preflightState'])}"
                       f" · Receipt SHA-256 {text(preflight['receipt']['sha256'])}"])
+        if digest := preflight.get("launchPadExportReportSha256"):
+            lines.append(f"- Matched LaunchPad save, readback and export · Export review SHA-256 {text(digest)}")
     if definition := report.get("mpTrafficDefinition"):
         lines.extend(["", "## MpTraffic build verification", "", *markdown_mptraffic_definition(definition, text)])
     if declarations := report.get("motionDeclarations"):

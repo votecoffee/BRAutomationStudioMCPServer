@@ -115,6 +115,12 @@ With br-studio 0.49.0 or later, set `inspectLaunchPadExport` to true alongside `
 
 The reference is the installed AS4 mapp 6D 2.2 importer. An export outside the observed XML structure produces an `unverified` result with a diagnostic and retains the file identity. Use [the standalone export comparison](launchpad-route-review.md#compare-the-export-before-import) to compare a saved cycle with the export. Use the selected Automation Studio importer for format acceptance and the [LaunchPad route review](launchpad-route-review.md) for the saved and compiled Traffic Manager mappings. [B&R LaunchPad export workflow](https://www.br-automation.com/en/products/software/acopos-6d-launchpad/)
 
+## Carry the reviewed LaunchPad inputs into the build
+
+With br-studio 0.138.0 or later, pass the completed `launchpad_export_review` JSON response as `launchPadExportReport` in `simulation_preflight`. Supply the reviewed `.x6d` as `launchPadExport`. The preflight checks its SHA-256 and records the reviewed save, decoded readback, export and report hashes in `simulationPreflight.launchPadExportReview`. [Compare the export before import](launchpad-route-review.md#compare-the-export-before-import)
+
+Pass the saved-project response as `simulationPreflightReport` to the build commands along with the original three LaunchPad inputs. The build plan rechecks their hashes after comparing the route against the saved manager. Identical copies can be used from a different directory. Keep the standalone export report with the preflight response so the comparison remains traceable. [Use the saved-project simulation preflight](native-build.md#keep-the-saved-project-simulation-preflight-with-the-build)
+
 ## Verify the MpTraffic definition before building
 
 Set `arguments.verifyMpTrafficEnum` to true with br-studio 0.34.0 or later when the project contains its registered MpTraffic library. The comparison reads the project .apj, the selected CPU's library references and the saved library descriptor. It compares the detection enum names and integer values with the exact mapp 6D and MpTraffic versions selected from the installed catalog. It also compares the saved and installed IA32 library binaries by SHA-256.

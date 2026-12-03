@@ -183,6 +183,7 @@ def run_simulation_preflight(arguments, request_directory):
         companion_media=simulation_companion_media(arguments, request_directory),
         inspect_launchpad_export=arguments.get("inspectLaunchPadExport", False),
         environment_report=report_path(arguments, request_directory, "environmentReport"),
+        export_report=report_path(arguments, request_directory, "launchPadExportReport"),
     )
 
 
@@ -718,6 +719,8 @@ SIMULATION_PREFLIGHT = Operation(
         "launchPadExport": {"type": "string", "minLength": 1, "description": "Native LaunchPad .x6d for the intended route."},
         "environmentReport": {"type": "string", "minLength": 1,
                               "description": "Retained simulation_environment JSON with a verified three-package selection."},
+        "launchPadExportReport": {"type": "string", "minLength": 1,
+                                  "description": "Completed launchpad_export_review JSON to bind to the selected .x6d."},
         "inspectLaunchPadExport": {"type": "boolean", "default": False,
                                   "description": "Inventory XML groups observed in the AS4 2.2 LaunchPad importer."},
         "verifyMpTrafficEnum": {"type": "boolean", "default": False,

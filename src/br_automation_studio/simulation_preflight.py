@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 from .json_io import json_snapshot
-from .launchpad_export import inventory_export
+from .launchpad_export import check_launchpad_export_report, inventory_export
 from .mptraffic_definition import check_installed_definition
 from .preflight import (PACKAGE_ROOT, STUDIO_VERSION, build_preflight, check_range, engine, numeric_version,
                         package_constraints, properties, runtime_catalog_manifest, runtime_order, selected_package,
@@ -600,7 +600,7 @@ def check_environment_report(reader, path, preflight, *, family=None, target_cat
 
 def simulation_preflight(project, studio, runtime_root, configuration, cpu, family, simulator_zip=None, export=None,
                          *, verify_mptraffic_enum=False, verify_motion_declarations=False, companion_media=None,
-                         inspect_launchpad_export=False, environment_report=None):
+                         inspect_launchpad_export=False, environment_report=None, export_report=None):
     pair = simulator_pair(family)
     report = build_preflight(project, studio, runtime_root, configuration, cpu,
                              verify_motion_declarations=verify_motion_declarations)
@@ -617,6 +617,8 @@ def simulation_preflight(project, studio, runtime_root, configuration, cpu, fami
     native_export = file_evidence(reader, export, ".x6d", "launchpad_export_invalid")
     if export is None:
         reader.issue("error", "launchpad_export_missing", Path("."), "Supply the native LaunchPad .x6d for the intended route")
+    export_review = (check_launchpad_export_report(reader, export_report, native_export)
+                     if export_report is not None else None)
     if native_export is not None and inspect_launchpad_export:
         export_path = Path(native_export["path"])
         try:
@@ -636,6 +638,7 @@ def simulation_preflight(project, studio, runtime_root, configuration, cpu, fami
         "installedTargetCatalog": candidates, "targetCatalogSnapshot": reader.snapshot(),
         "simulatorInstallation": simulator, "simulatorZip": archive, "launchPadExport": native_export,
         **({"environmentReview": environment} if environment is not None else {}),
+        **({"launchPadExportReview": export_review} if export_review is not None else {}),
         **({"companionMedia": media_checks} if media_checks else {}),
         **extra,
     }

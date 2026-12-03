@@ -19,6 +19,7 @@ from .launchpad_build import (
     launchpad_positions, launchpad_rules, plan_launchpad_assembly_io, plan_launchpad_layout, plan_launchpad_motion_limits,
     plan_launchpad_recovery, plan_launchpad_route, retain_launchpad_route, selected_manager,
 )
+from .launchpad_export import launchpad_export_hashes
 from .motion_payloads import plan_motion_payloads, verify_packaged_motion
 from .motion_symbols import plan_motion_symbols, read_motion_symbols
 from .mptraffic_definition import check_installed_definition, verify_packaged_mptraffic
@@ -130,11 +131,18 @@ def read_simulation_review(path, current):
         raise ValueError("The saved-project preflight has no hash for its selected project file")
     if simulation["environmentReview"]["state"] != "matched":
         raise ValueError("The saved-project preflight has no matched workstation package review")
-    return {
+    review = {
         "state": "matched", "receipt": receipt, "preflightState": state, "targetMapp6D": simulation["targetMapp6D"],
         "exportSha256": simulation["launchPadExport"]["sha256"],
         "workstationSha256": simulation["environmentReview"]["receipt"]["sha256"],
-    }, sources
+    }
+    if "launchPadExportReview" in simulation:
+        export_review = simulation["launchPadExportReview"]
+        hashes = launchpad_export_hashes(export_review["files"])
+        if export_review["state"] != "matched" or hashes["export"] != review["exportSha256"]:
+            raise ValueError("The saved-project preflight has no matched LaunchPad export review")
+        review.update(launchPadInputHashes=hashes, launchPadExportReportSha256=export_review["receipt"]["sha256"])
+    return review, sources
 
 
 def plan_hmi_bindings(path, report, heartbeat, statuses):
@@ -315,6 +323,13 @@ def plan_build(path, studio_root, runtime_root=None, configuration=None, cpu=Non
             issue(report, "error", "simulation_preflight_report_mismatch",
                   "The native LaunchPad export differs from the saved-project simulation preflight")
             return report
+        if simulation_review is not None:
+            expected = simulation_review.get("launchPadInputHashes", {})
+            changed = [name for name, digest in expected.items() if route["files"][name]["sha256"] != digest]
+            if changed:
+                issue(report, "error", "simulation_preflight_report_mismatch",
+                      f"The reviewed LaunchPad inputs differ from the saved-project preflight ({', '.join(changed)})")
+                return report
         if verify_layout:
             try:
                 route["layout"] = plan_launchpad_layout(launchpad_inputs, route, report["trafficManagers"],
