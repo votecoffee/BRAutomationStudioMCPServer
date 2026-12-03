@@ -88,6 +88,10 @@ For `verifyRecipeAtRelease`, map the PLC observation to `inspection.recipeObserv
 
 For `verifyRecipeAtNextHold`, record the same five fields with the `hold.recipeObservation.` prefix on the first next-hold row. If one PLC sample stream serves both phases, map the inspection and hold roles for each field to the same physical column. Br-studio reads the hold observation at `scanCapture.nextHoldScan`. [Next-hold recipe check](cycle-trace-review.md#match-the-recipe-at-the-next-inspection-hold)
 
+### Keep recording the recipe during hold
+
+For `verifyRecipeThroughHold`, populate the same five `hold.recipeObservation.` columns on every held scan from `nextHoldScan` through `holdThroughScan`. Record each observation's actual sample scan. A blank cell leaves the requested recipe review incomplete. A stale sample or a changed recipe, label or shuttle fails the review. [Extended hold recipe review](cycle-trace-review.md#check-recipe-continuity-through-the-extended-hold)
+
 ## Check station positions in the scan file
 
 Map the five optional position columns to the recorded PLC sample fields and set `positionToleranceMicrometres` in the cycle review request. Check the source position on the Release edge and the destination position on the accepted arrival scan. Use the position sample's own scan index and shuttle ID. Preserve coordinate text in metres and the sample validity flag. Blank values are permitted where the capture provides no observation. Read `cycleTraceReview.scanCapture.positionColumns` for the selected headers and `cycleTraceReview.outbound.positionReview` for the comparison. [Position checks and required RUC evidence](station-trace-review.md#check-position-at-the-two-station-events)

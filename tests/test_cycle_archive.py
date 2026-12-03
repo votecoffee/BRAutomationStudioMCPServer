@@ -99,7 +99,8 @@ class CycleArchiveTest(unittest.TestCase):
             digest = sha256(path.read_bytes()).hexdigest()
             request = read_json(cycle, 4096)
             request["arguments"].update(recipeReadback=path.relative_to(root).as_posix(),
-                                        verifyRecipeAtRelease=True, verifyRecipeAtNextHold=True)
+                                        verifyRecipeAtRelease=True, verifyRecipeAtNextHold=True,
+                                        verifyRecipeThroughHold=True)
             write_json(cycle, request)
             recipe = {"state": "matched", "source": "synthetic", "recipeName": "FixedLoop",
                       "inspectionStation": "Load", "productLabel": "Test",
@@ -107,8 +108,14 @@ class CycleArchiveTest(unittest.TestCase):
             replay.return_value["result"]["stationReview"] = {"recipeReadback": recipe}
             witness = {"state": "matched", "releaseScan": 12, "recipeReadbackSha256": digest}
             hold = {"state": "matched", "nextHoldScan": 18, "requestId": 13, "recipeReadbackSha256": digest}
+            held_recipe = {"state": "matched", "firstScan": 18, "lastScan": 20, "checkedScans": 3,
+                           "recipeReadbackSha256": digest}
             replay.return_value["result"]["cycleTraceReview"] = {
                 "state": "matched", "releaseRecipeReview": witness, "nextHoldRecipeReview": hold,
+                "holdRecipeReview": held_recipe,
+            }
+            replay.return_value["result"]["heldStatusScanReview"] = {
+                "state": "matched", "window": {"firstScan": 18, "lastScan": 20, "rows": 3},
             }
             baseline = write_baseline(cycle, replay)
             report = cycle_archive_review(cycle, replay, expected_inventory_file=baseline.name)["cycleArchiveReview"]
@@ -116,6 +123,7 @@ class CycleArchiveTest(unittest.TestCase):
             self.assertEqual(report["recipeReadback"]["receipt"]["sha256"], digest)
             self.assertEqual(report["releaseRecipeReview"], witness)
             self.assertEqual(report["nextHoldRecipeReview"], hold)
+            self.assertEqual(report["holdRecipeReview"], held_recipe)
             self.assertEqual(replay.call_args_list[0].args[0]["arguments"]["recipeReadback"], "evidence/recipe-readback.json")
             self.assertNotIn("recipeReadback", replay.call_args_list[1].args[0]["arguments"])
 

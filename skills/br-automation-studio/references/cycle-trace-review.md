@@ -82,6 +82,12 @@ Capture the named recipe's active state and the selected shuttle's label from th
 
 With br-studio 0.143.0 or later, set `verifyRecipeAtNextHold` with `recipeReadback`. Put the same `recipeObservation` fields on `nextHold`, using the scan that first holds the returning shuttle for its new request. The review correlates that sample with the verified hold scan, shuttle and recipe record, and reports the new request ID in `cycleTraceReview.nextHoldRecipeReview`. The Release and next-hold checks can run together. [CSV recipe columns](cycle-scan-capture.md#record-the-recipe-at-the-next-hold)
 
+### Check recipe continuity through the extended hold
+
+With br-studio 0.144.0 or later, set `verifyRecipeThroughHold` with `recipeReadback`. Include a fresh `recipeObservation` on `nextHold` and every subsequent held scan in `holdContinuation`. The review checks the recipe, product label and same shuttle through the declared end of the held request. Read `cycleTraceReview.holdRecipeReview` for the checked count or the first failing scan. [CSV held recipe continuity](cycle-scan-capture.md#keep-recording-the-recipe-during-hold)
+
+Pair it with `requireHoldThroughReopen` and the same-session HMI status response to establish that the recipe check covers the HMI reopen window. A portable replay checks that the recipe and held-status reviews cover the same held scans.
+
 ## Measure the cycle intervals with a recorded clock
 
 With br-studio 0.81.0 or later, set `verifyScanClock: true` when the trace records `scanTimeMicroseconds` from one acquisition clock. Sample the clock at a consistent PLC task position from the first outbound scan through the first next hold. For a CSV or Automation Studio chart export, use a captured signal mapped to `scanTimeMicroseconds`. In normalized JSON, use this field on each selected outbound and return row and on `nextHold`. [Scan file clock mapping](cycle-scan-capture.md#record-one-clock-for-cycle-timing)

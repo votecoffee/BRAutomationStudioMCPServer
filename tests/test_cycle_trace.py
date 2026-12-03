@@ -9,7 +9,7 @@ import unittest
 
 from br_automation_studio.cycle_capture import FIELDS, HOLD_HMI, HOLD_RECIPE_COLUMNS, RECIPE_COLUMNS, materialize_cycle
 from br_automation_studio.cycle_trace import (
-    bind_cycle_build, check_adjacent_scan, check_cycle, check_next_hold_recipe, check_position_time_handoff,
+    bind_cycle_build, check_adjacent_scan, check_cycle, check_hold_recipe, check_next_hold_recipe, check_position_time_handoff,
     check_release_recipe, check_release_total, check_return_positions,
 )
 from br_automation_studio.station_trace import ARRIVAL, FLAGS, MONITOR_CHECKPOINTS, POSITION_TIME, SCAN_TIME, TraceIssue
@@ -428,6 +428,38 @@ class CycleTraceTest(unittest.TestCase):
             check_release_recipe(trace["inspectionLeg"], recipe, cycle)
         self.assertEqual(failure.exception.code, "cycle_recipe_release_sample_missing")
         self.assertEqual(cycle["releaseRecipeReview"]["state"], "incomplete")
+
+    def test_recipe_continuity_checks_each_scan_of_the_extended_hold(self):
+        trace = deepcopy(self.trace)
+        recipe = {"recipeName": "Inspection", "productLabel": "0007", "receipt": {"sha256": "e" * 64}}
+        observation = {"sampleScan": 18, "shuttleId": 3, "active": True,
+                       "name": recipe["recipeName"], "productLabel": recipe["productLabel"]}
+        first = trace["nextHold"]
+        first.update(phase=10, releaseTotal=1, heartbeat=23, recipeObservation=observation)
+        held_rows = [first | {"scan": scan, "heartbeat": scan + 5,
+                              "recipeObservation": observation | {"sampleScan": scan}} for scan in (19, 20)]
+        trace["holdContinuation"] = {"throughScan": 20, "scans": held_rows}
+        view = self.run_cycle(trace)
+        check_hold_recipe(trace, recipe, view)
+        review = view["holdRecipeReview"]
+        self.assertEqual((review["state"], review["checkedScans"], review["lastScan"]), ("matched", 3, 20))
+        self.assertEqual(review["requestId"], 13)
+
+        held_rows[0]["recipeObservation"]["productLabel"] = "Wrong"
+        with self.assertRaises(TraceIssue) as mismatch:
+            check_hold_recipe(trace, recipe, view)
+        self.assertEqual(mismatch.exception.code, "cycle_recipe_held_sample_mismatch")
+        review = view["holdRecipeReview"]
+        self.assertEqual((review["checkedScans"], review["lastScan"], review["failedScan"]), (1, 18, 19))
+        self.assertEqual(review["failedObservation"]["mismatchedFields"], ["productLabel"])
+
+        held_rows[0]["recipeObservation"]["productLabel"] = "0007"
+        del held_rows[1]["recipeObservation"]
+        with self.assertRaises(TraceIssue) as missing:
+            check_hold_recipe(trace, recipe, view)
+        self.assertEqual(missing.exception.code, "cycle_recipe_held_sample_missing")
+        self.assertEqual(view["holdRecipeReview"]["state"], "incomplete")
+        self.assertEqual(view["holdRecipeReview"]["failedScan"], 20)
 
     def test_column_mapped_csv_matches_json_cycle_and_keeps_the_hold_samples(self):
         trace, columns, rows = self.scan_csv()

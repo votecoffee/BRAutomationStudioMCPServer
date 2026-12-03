@@ -203,11 +203,13 @@ class Sample:
             values["positionValid"] = self.flag(f"{phase}.positionValid")
         return values
 
-    def hold(self, scan, stations, status_fields):
+    def hold(self, scan, stations, status_fields, recipe_roles=()):
         row = {"scan": scan, "station": self.label("hold.station", stations),
                "requestId": self.number("hold.requestId"), "shuttleId": self.number("hold.shuttleId")}
         row.update({flag: self.flag(f"hold.{flag}") for flag in ("held", "release", "resultAccepted")})
         row.update({role.partition(".")[2]: self.number(role) for role in status_fields})
+        if recipe_roles:
+            row["recipeObservation"] = self.recipe_observation(recipe_roles)
         return row
 
 
@@ -231,7 +233,8 @@ def scan_hold_range(capture):
 
 
 def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_release_total=False,
-                      verify_scan_clock=False, verify_recipe_at_release=False, verify_recipe_at_next_hold=False):
+                      verify_scan_clock=False, verify_recipe_at_release=False, verify_recipe_at_next_hold=False,
+                      verify_recipe_through_hold=False):
     capture = trace.get("scanCapture") if isinstance(trace, dict) else None
     if not isinstance(capture, dict):
         raise ValueError("A CSV input needs a scanCapture object in the cycle trace")
@@ -302,7 +305,7 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
     motion_columns = {role: columns.get(role, role) for role in INSPECTION_MOTION if role in columns or role in header}
     position_columns = {role: columns.get(role, role) for role in POSITION_COLUMNS if role in columns or role in header}
     recipe_roles = (*(RECIPE_COLUMNS if verify_recipe_at_release else ()),
-                    *(HOLD_RECIPE_COLUMNS if verify_recipe_at_next_hold else ()))
+                    *(HOLD_RECIPE_COLUMNS if verify_recipe_at_next_hold or verify_recipe_through_hold else ()))
     recipe_columns = {role: columns.get(role, role) for role in recipe_roles if role in columns or role in header}
     release_recipe_roles = [role for role in recipe_columns if role.startswith("inspection.")]
     hold_recipe_roles = [role for role in recipe_columns if role.startswith("hold.")]
@@ -383,13 +386,11 @@ def materialize_cycle(trace, path, summary, *, read_project_events=None, verify_
                 inbound["monitorQueue"] = row.monitor_queue("return")
             return_rows.append(inbound)
         if scan == hold_scan:
-            hold = row.hold(scan, stations, status_fields)
+            hold = row.hold(scan, stations, status_fields, hold_recipe_roles)
             hold.update(time_sample)
             hold.update(row.position("hold", position_columns))
-            if hold_recipe_roles:
-                hold["recipeObservation"] = row.recipe_observation(hold_recipe_roles)
         elif hold_scan < scan and (hold_through_last or scan <= hold_end):
-            held_rows.append(row.hold(scan, stations, status_fields))
+            held_rows.append(row.hold(scan, stations, status_fields, hold_recipe_roles if verify_recipe_through_hold else ()))
     summary.update(records=records, inspectionScans=[start, end], returnScans=[return_start, return_end],
                    nextHoldScan=hold_scan)
     if boundaries:

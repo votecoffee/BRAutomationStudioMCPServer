@@ -212,12 +212,19 @@ def cycle_archive_review(cycle_request, execute, *, expected_inventory_sha256=No
             result["recipeReadback"] = {key: recipe[key] for key in ("source", "recipeName", "productLabel",
                                                                   "inspectionStation", "receipt")}
             for option, key in (("verifyRecipeAtRelease", "releaseRecipeReview"),
-                                ("verifyRecipeAtNextHold", "nextHoldRecipeReview")):
+                                ("verifyRecipeAtNextHold", "nextHoldRecipeReview"),
+                                ("verifyRecipeThroughHold", "holdRecipeReview")):
                 if cycle_args.get(option):
                     witness = cycle["cycleTraceReview"][key]
                     if witness["state"] != "matched" or witness["recipeReadbackSha256"] != expected["sha256"]:
                         raise ValueError("The replayed recipe observation must match the archived recipe readback")
                     result[key] = witness
+            if held_recipe := result.get("holdRecipeReview"):
+                window = hold["window"]
+                if (held_recipe["firstScan"], held_recipe["lastScan"], held_recipe["checkedScans"]) != (
+                    window["firstScan"], window["lastScan"], window["rows"],
+                ):
+                    raise ValueError("The recipe and held-status replays must cover the same held scans")
         result.update(state="issues" if "issues" in statuses else "partial" if "partial" in statuses else "matched",
                       captureKind=cycle.get("cycleHmiReview", {}).get("captureKind"),
                       sessionId=smoke.get("sessionId"), holdWindow=hold.get("window"))

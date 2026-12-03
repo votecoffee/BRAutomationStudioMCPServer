@@ -366,7 +366,8 @@ def run_cycle_trace_review(arguments, request_directory):
     scan_csv = arguments.get("scanCsv")
     verify_recipe_at_release = arguments.get("verifyRecipeAtRelease", False)
     verify_recipe_at_next_hold = arguments.get("verifyRecipeAtNextHold", False)
-    if (verify_recipe_at_release or verify_recipe_at_next_hold) and "recipeReadback" not in arguments:
+    verify_recipe_through_hold = arguments.get("verifyRecipeThroughHold", False)
+    if (verify_recipe_at_release or verify_recipe_at_next_hold or verify_recipe_through_hold) and "recipeReadback" not in arguments:
         raise InvalidRequest("Recipe observation checks need recipeReadback for the active recipe and product label")
     release_total_event = arguments.get("releaseTotalEvent")
     if release_total_event is not None and release_total_event not in RELEASE_TOTAL_EVENTS:
@@ -418,6 +419,7 @@ def run_cycle_trace_review(arguments, request_directory):
                               recipe_readback=report_path(arguments, request_directory, "recipeReadback"),
                               verify_recipe_at_release=verify_recipe_at_release,
                               verify_recipe_at_next_hold=verify_recipe_at_next_hold,
+                              verify_recipe_through_hold=verify_recipe_through_hold,
                               hmi_environment_report_path=request_directory / environment_report if environment_report else None,
                               scan_csv_path=request_directory / scan_csv if scan_csv else None,
                               require_session_capture=require_capture, expected_motion=expected_release_motion(arguments),
@@ -945,6 +947,8 @@ CYCLE_TRACE_REVIEW = Operation(
                                   "description": "Match the active recipe and shuttle label at Release to recipeReadback."},
         "verifyRecipeAtNextHold": {"type": "boolean", "default": False,
                                    "description": "Match the active recipe and shuttle label on the first next held scan."},
+        "verifyRecipeThroughHold": {"type": "boolean", "default": False,
+                                    "description": "Match the active recipe and shuttle label on every scan of the extended hold."},
         "scanCsv": {"type": "string", "minLength": 1,
                     "description": "Recorded PLC scans. Strict review defaults to scan-capture.csv beside hmiStatusReport."},
         "hmiStatusReport": {"type": "string", "minLength": 1,

@@ -1123,6 +1123,13 @@ def markdown_recipe_observations(report, text):
             lines.append(f"- Recipe at {label} {text(recipe['state'])} · PLC scan {text(recipe[scan_key])}{request}"
                          f" · Observed recipe {text(observed.get('name'))} · Product label {text(observed.get('productLabel'))}"
                          f" · Active {text(observed.get('active'))} · Shuttle {text(observed.get('shuttleId'))}")
+    if hold := report.get("holdRecipeReview"):
+        lines.append(f"- Recipe through hold {text(hold['state'])} · Request {text(hold['requestId'])}"
+                     f" · Recipe {text(hold['name'])} · Product label {text(hold['productLabel'])}"
+                     f" · Observations {text(hold['checkedScans'])} · First scan {text(hold['firstScan'])}"
+                     f" · Last matched scan {text(hold['lastScan'])}")
+        if "failedScan" in hold:
+            lines.append(f"  - Failed recipe observation at scan {text(hold['failedScan'])}")
     return lines
 
 
