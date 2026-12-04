@@ -19,7 +19,7 @@ B&R's original announcement documented JWT access in **AS Code 6.7** through **S
 
 Use generic B&R questions with the hosted endpoint because the client sends tool arguments to that service. Codex can register the hosted HTTP server and a local stdio server under separate `mcp_servers` entries in `~/.codex/config.toml`. For a local Python server on Windows, use the absolute path to its virtual environment's Python interpreter. [B&R service data handling](https://community.br-automation.com/t/11705/17) · [Codex MCP configuration](https://developers.openai.com/codex/mcp)
 
-A first lookup can ask for the AS6 mapp 6D **3.9** compatibility table and the source link for complete simulation. Compare the answer with B&R Help. The documented endpoint returned HTTP 401 to an unauthenticated request on December 4, 2026. An authenticated tool listing and lookup remain to be verified.
+A first lookup can ask for the AS6 mapp 6D **3.9** compatibility table and the source link for complete simulation. On December 4, 2026, the authenticated Codex connection listed nine tools and retrieved Complete simulation. A compatibility search returned mapp 6D 3.8 excerpts. Open the live Help table and check the row for the selected package before choosing a simulator version. [B&R AS6 compatibility table](https://help.br-automation.com/#/en/6/motion/mapp_6d/allgemeines/_systemvoraussetzung.html)
 
 ## Community MCP options
 
@@ -38,5 +38,15 @@ Use the hosted B&R server for a Help lookup and the existing standalone workflow
 2. Use a disposable AS6 project copy with explicit CPU and simulation configuration. If `as-cli` is available, inspect its installed command help, then compare `project status`, `config list` and `hardware list` with the saved files. Check whether opening the copy starts a daemon or changes any files. Use `BR.AS.Build.exe` directly if the CLI is unavailable. [B&R Denmark CLI reference](https://github.com/BRDK-Public/awesome-brdk/blob/main/copilot/skills/as-cli/SKILL.md)
 3. Build for ARsim and retain the compiler log and RUC before starting the runtime. Use a short private output path for mapp View builds. Record the native build and runtime results even when the HMI or simulator cannot start. [B&R command-line RUC generation](https://help.br-automation.com/#/en/6/automationruntime/enhancedtransfer/handling/export_ruc/export_ruc_commandline.html)
 4. Check the Planar Motor Simulator connection in the AR Logger. In the same runtime session, verify a named read-only PLC value and its PLC-hosted mapp View display. Then check the Assembly6D links to the assembly and Traffic Manager. A running simulator process, a successful build and an HTTP response each establish a different part of the test.
+
+### Stage the RUC with PVI 6
+
+Use `OfflineCommissioning` with the `ARSim` target and `Start=0` to create a runtime in a new offline directory. Save the following instruction as an ASCII `.pil` file, substituting the absolute package path and the new destination directory. Pass the instruction file and a log path to PVI 6 `PVITransfer.exe` using `-silent -<instruction-file> -<log-file>`. Verify the exit code, the success marker in the log and the staged `ar000loader.exe`. [B&R PVI 6 command example](https://community.br-automation.com/t/automation-studio-api/3777/9)
+
+```text
+OfflineCommissioning "C:\ArSimProbe\RUCPackage.zip", "ARSim", "DestinationDirectory='C:\ArSimProbe\runtime'", "Start=0"
+```
+
+On Automation Studio **6.9.0.172**, the bundled OPC UA sample selected Runtime 6.0.0 and initially returned error 9225. Selecting installed Runtime **6.3.0** in a disposable copy produced a RUC with zero build errors and six security findings for the sample. PVI **6.9.0.92** staged the runtime successfully with `OfflineCommissioning`. The AS4 `CreateARsimStructure` instruction returned an unknown-command error in PVI 6.9.
 
 Use the native AS6 commands as a candidate backend for the standalone toolset. Confirm their diagnostics and retained artifacts on a known-good AS6 fixture before changing the current AS4 build or RUC paths. Keep the domain checks in the shared operation layer so the CLI and any future adapter can reuse them.
