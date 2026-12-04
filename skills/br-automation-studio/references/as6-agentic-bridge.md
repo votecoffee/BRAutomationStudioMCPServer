@@ -15,6 +15,8 @@ B&R lists Automation Studio **6.9.0.172** and documents the B&R MCP integration 
 
 In AS Code 6.9, open the Command Palette, run **AS Code: Copy B&R MCP Server Config**, and choose **Generic JSON**. The generated configuration supplies the endpoint and bearer token. Use the URL supplied by the installed extension. B&R's June announcement uses the earlier command name **AS Code: Copy AI Companion MCP Config**. [AS Code Help](https://help.br-automation.com/#/en/6/ascode/introduction/ai_assistance/bnr_mcp_server.html) · [B&R announcement](https://community.br-automation.com/t/11705)
 
+B&R's original announcement documented JWT access in **AS Code 6.7** through **Settings → Extensions → AS Copilot → Ascode-access-token**. The 6.7 and 6.9 setup instructions refer to AS Code, the extension that supplies the token. Record the Automation Studio desktop build separately when qualifying the native compiler. [B&R 6.7 launch discussion](https://community.br-automation.com/t/11707)
+
 The example uses the published endpoint and an environment variable available to the Codex process. Keep the token in a local secret source. Use generic B&R questions with the hosted endpoint because the client sends tool arguments to that service. [B&R service data handling](https://community.br-automation.com/t/11705/17) · [Codex MCP configuration](https://developers.openai.com/codex/mcp)
 
 ```toml
@@ -23,7 +25,20 @@ url = "https://app-prod-bnr-as-copilot-api.azurewebsites.net/mcp/"
 bearer_token_env_var = "BNR_AS_CODE_MCP_TOKEN"
 ```
 
-After connecting, inspect the actual tool names and input schemas. A first lookup can ask for the AS6 mapp 6D **3.9** compatibility table and the source link for complete simulation. Compare the answer with B&R Help. The documented endpoint returned HTTP 401 to an unauthenticated request on December 4, 2026. An authenticated tool listing and lookup remain to be verified.
+Codex can register this hosted HTTP server and a local stdio server under separate `mcp_servers` entries in `~/.codex/config.toml`. On Windows, use the absolute path to the server virtual environment's Python interpreter to select its installed dependencies. Use `codex mcp list` to check registration, then start a new session and inspect the connected tools with `/mcp` in the Codex TUI. [Codex MCP configuration](https://developers.openai.com/codex/mcp)
+
+A first lookup can ask for the AS6 mapp 6D **3.9** compatibility table and the source link for complete simulation. Compare the answer with B&R Help. The documented endpoint returned HTTP 401 to an unauthenticated request on December 4, 2026. An authenticated tool listing and lookup remain to be verified.
+
+## Community MCP options
+
+Use the hosted B&R server for a Help lookup and the existing standalone workflows for offline engineering. Qualify the native AS6 builder on a saved fixture first. These alternatives offer additional integrations to evaluate after that baseline.
+
+| Server | Documented capabilities and qualification points |
+| --- | --- |
+| AndrewMusser `br-automation-mcp` | The upstream instructions document Studio 4.9 and 4.12 with PVI 4. Review the build invocation, process exit status and ARsim creation on a disposable AS6 project before relying on it with 6.9. The build wrapper has a fixed 60-second subprocess deadline. Codex's `startup_timeout_ms` applies to the MCP startup handshake. `opcua_read_write` exposes both operations in one tool, so enabling it by name grants access to both. [Pinned README](https://github.com/AndrewMusser/br-automation-mcp/blob/3837a5ace2fe6911b477f40f14c2a0e6479bc038/README.md) · [Pinned implementation](https://github.com/AndrewMusser/br-automation-mcp/blob/3837a5ace2fe6911b477f40f14c2a0e6479bc038/server.py) · [Codex config reference](https://developers.openai.com/codex/config-reference) |
+| B&R Automation PVI MCP by controlguy-ys | Upstream documents AS4 and AS6 builds, PVI access, transfers and trending. The build tool accepts `BuildAndTransfer`, and automatic connection can take a PLC address from the saved hardware configuration. For a simulator qualification, use a project copy with an explicit simulator target and verify the requested build mode. [Pinned README](https://github.com/controlguy-ys/br-automation-pvi-mcp-server/blob/a533f9c33cb8929e32d76265e0ab4dc4377b1012/README.md) · [Build tool](https://github.com/controlguy-ys/br-automation-pvi-mcp-server/blob/a533f9c33cb8929e32d76265e0ab4dc4377b1012/src/tools/build.ts) · [Target resolution](https://github.com/controlguy-ys/br-automation-pvi-mcp-server/blob/a533f9c33cb8929e32d76265e0ab4dc4377b1012/src/utils/config.ts#L155-L179) |
+| `as-help-mcp` | Index local Automation Studio Help for version-specific lookups. Upstream documents parallel AS4 and AS6 instances and native, `uv` and Docker setup options. [Pinned README](https://github.com/br-automation-community/as-help-mcp/blob/36a45fe3d128652566027707e234ae982bef2e6d/README.md) |
+| `br-community-mcp` | Search public B&R Community posts and retrieve the original topics. Use alongside version-matched Help when investigating field reports. [Pinned README](https://github.com/br-automation-community/br-community-mcp/blob/c44853d3917f59d58d65dc101a51ff42a7207464/README.md) |
 
 ## First local AS6 run
 
