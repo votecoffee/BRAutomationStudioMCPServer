@@ -13,19 +13,11 @@ B&R lists Automation Studio **6.9.0.172** and documents the B&R MCP integration 
 
 ## Connect B&R Help to Codex
 
-In AS Code 6.9, open the Command Palette, run **AS Code: Copy B&R MCP Server Config**, and choose **Generic JSON**. The generated configuration supplies the endpoint and bearer token. Use the URL supplied by the installed extension. B&R's June announcement uses the earlier command name **AS Code: Copy AI Companion MCP Config**. [AS Code Help](https://help.br-automation.com/#/en/6/ascode/introduction/ai_assistance/bnr_mcp_server.html) · [B&R announcement](https://community.br-automation.com/t/11705)
+Follow the [B&R MCP setup quickstart](bnr-mcp-setup.md) for AS Code 6.9, the Codex configuration and a first mapp 6D lookup. B&R's June announcement uses the earlier command name **AS Code: Copy AI Companion MCP Config**. [B&R announcement](https://community.br-automation.com/t/11705)
 
 B&R's original announcement documented JWT access in **AS Code 6.7** through **Settings → Extensions → AS Copilot → Ascode-access-token**. The 6.7 and 6.9 setup instructions refer to AS Code, the extension that supplies the token. Record the Automation Studio desktop build separately when qualifying the native compiler. [B&R 6.7 launch discussion](https://community.br-automation.com/t/11707)
 
-The example uses the published endpoint and an environment variable available to the Codex process. Keep the token in a local secret source. Use generic B&R questions with the hosted endpoint because the client sends tool arguments to that service. [B&R service data handling](https://community.br-automation.com/t/11705/17) · [Codex MCP configuration](https://developers.openai.com/codex/mcp)
-
-```toml
-[mcp_servers.bnr_as_code]
-url = "https://app-prod-bnr-as-copilot-api.azurewebsites.net/mcp/"
-bearer_token_env_var = "BNR_AS_CODE_MCP_TOKEN"
-```
-
-Codex can register this hosted HTTP server and a local stdio server under separate `mcp_servers` entries in `~/.codex/config.toml`. On Windows, use the absolute path to the server virtual environment's Python interpreter to select its installed dependencies. Use `codex mcp list` to check registration, then start a new session and inspect the connected tools with `/mcp` in the Codex TUI. [Codex MCP configuration](https://developers.openai.com/codex/mcp)
+Use generic B&R questions with the hosted endpoint because the client sends tool arguments to that service. Codex can register the hosted HTTP server and a local stdio server under separate `mcp_servers` entries in `~/.codex/config.toml`. For a local Python server on Windows, use the absolute path to its virtual environment's Python interpreter. [B&R service data handling](https://community.br-automation.com/t/11705/17) · [Codex MCP configuration](https://developers.openai.com/codex/mcp)
 
 A first lookup can ask for the AS6 mapp 6D **3.9** compatibility table and the source link for complete simulation. Compare the answer with B&R Help. The documented endpoint returned HTTP 401 to an unauthenticated request on December 4, 2026. An authenticated tool listing and lookup remain to be verified.
 
