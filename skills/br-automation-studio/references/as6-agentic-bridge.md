@@ -49,4 +49,17 @@ OfflineCommissioning "C:\ArSimProbe\RUCPackage.zip", "ARSim", "DestinationDirect
 
 On Automation Studio **6.9.0.172**, the bundled OPC UA sample selected Runtime 6.0.0 and initially returned error 9225. Selecting installed Runtime **6.3.0** in a disposable copy produced a RUC with zero build errors and six security findings for the sample. PVI **6.9.0.92** staged the runtime successfully with `OfflineCommissioning`. The AS4 `CreateARsimStructure` instruction returned an unknown-command error in PVI 6.9.
 
+### Verify the runtime and motion log
+
+After starting the compiled loopback ARsim instance, use PVI 6 to read its status, confirm the loaded modules, and export the motion logger. The example uses the observed ANSL port. Use the verified port for your fixture and replace the filenames with paths in the current run directory.
+
+```text
+Connection "/IF=TcpIp", "/IP=127.0.0.1 /PT=11169", "WT=6"
+PLCStatus
+ModuleList "C:\ArSimProbe\modules.txt"
+Logger "Named", "$motion", ".csv", "C:\ArSimProbe\motion.csv"
+```
+
+On a headless AS6 probe, PVI confirmed that Runtime 6.3.0 loaded `McAcp6D` and `McAcp6DSys` and executed a cyclic task. The motion logger showed that assembly initialization stopped at the configured POWERLINK interface. For mapp 6D events, use the text from the installed package's `Texts/mapp6DMcAcp6D.tmx` for the captured EventID alongside the logger's Help field. Check for a connection event after assembly initialization and record the simulator connection independently of the PVI readback. [B&R Complete simulation](https://help.br-automation.com/#/en/6/motion/mapp_6d/leitfaden/getting_started_mapp_6d/vollstandige_simulation.html)
+
 Use the native AS6 commands as a candidate backend for the standalone toolset. Confirm their diagnostics and retained artifacts on a known-good AS6 fixture before changing the current AS4 build or RUC paths. Keep the domain checks in the shared operation layer so the CLI and any future adapter can reuse them.
