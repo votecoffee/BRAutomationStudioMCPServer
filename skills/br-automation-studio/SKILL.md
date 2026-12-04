@@ -9,6 +9,8 @@ Use the `project_inspect` operation for a saved `.apj` backed by its Physical an
 
 Find `br-studio` on PATH or use the checkout's `.local/venv/Scripts/br-studio.exe` after installation. Confirm the operation is available with `br-studio operations`, then read `br-studio operation-help project_inspect`. Use the [saved-project workflow](references/project-inspection.md) for the request, exit codes, and readback.
 
+For Automation Studio 6.9, use the [Agentic Bridge guide](references/as6-agentic-bridge.md) to connect B&R Help and verify the native tools available on the selected workstation.
+
 Use `build_preflight` when checking an identified AS4 installation against the saved project. Read the [build preflight workflow](references/build-preflight.md) for Runtime catalog selection and diagnostic scope.
 
 For staged installers, use the [AS4 package media workflow](references/as4-package-media.md) to identify the exact package and read its metadata offline.
