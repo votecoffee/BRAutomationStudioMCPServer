@@ -35,6 +35,7 @@ Choose the workflow by the evidence you need. Keep the selected Automation Studi
 | Tie compiled bindings, live browser and OPC UA reads together in AS4 ARsim | [Combined HMI smoke](arsim-hmi-smoke.md) |
 | Verify held values after reopening, panel geometry and labels in the AS4 fixture | [Status reconnect](arsim-status-smoke.md) · [Panel layout rehearsal](arsim-panel-layout.md) |
 | Verify AS6 3.9 SVG lines and label associations | [AS6 runtime and HMI checks](as6-acopos6d-arsim.md#stage-and-verify-one-runtime) |
+| Verify live per-puck station, target, position and move counts after reopening mapp View | [AS6 route and status verification](as6-acopos6d-arsim.md#verify-independent-virtual-shuttle-routes) |
 | Diagnose duplicate mapp View `zIndex` or missing widget collections | [AS6 content schema checks](as6-acopos6d-arsim.md#diagnose-build-and-runtime-symptoms) |
 
 ## Inspection station and cycle evidence
