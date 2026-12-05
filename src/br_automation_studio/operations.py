@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Callable
 
 from .arsim_smoke import arsim_smoke
+from .as6_source_check import check_as6_mappview_source
 from .assembly_io import assembly_io_review
 from .binding_review import HELD_STATUS_ROLES, RECIPE_DISPLAY_ROLES, BindingTarget, review_saved_binding
 from .browser_smoke import ChromeProbe
@@ -77,6 +78,11 @@ def project_path(arguments, request_directory):
 
 def inspect(arguments, request_directory):
     return inspect_project(project_path(arguments, request_directory), arguments.get("configuration"), arguments.get("cpu"))
+
+
+def run_as6_mappview_source_check(arguments, request_directory):
+    return check_as6_mappview_source(project_path(arguments, request_directory),
+                                    arguments.get("configuration"), arguments.get("cpu"))
 
 
 def build_inputs(arguments, request_directory):
@@ -648,6 +654,13 @@ PROJECT_INSPECT = Operation(
     },
     required=("project",),
     handler=inspect,
+)
+AS6_MAPPVIEW_SOURCE_CHECK = Operation(
+    name="as6_mappview_source_check",
+    summary="Check saved AS6 mapp 6D 3.9 simulation and mapp View source before compiling.",
+    arguments=PROJECT_INSPECT.arguments,
+    required=PROJECT_INSPECT.required,
+    handler=run_as6_mappview_source_check,
 )
 WIDGET_PACKAGE_REVIEW = Operation(
     name="widget_package_review",
@@ -1248,7 +1261,8 @@ CYCLE_ARCHIVE_CREATE = Operation(
         directory / arguments["cycleRequest"], directory / arguments["archiveDirectory"], execute),
 )
 OPERATIONS = {item.name: item for item in (
-    PROJECT_INSPECT, WIDGET_PACKAGE_REVIEW, BUILD_PREFLIGHT, MOTION_INTERFACE_REVIEW, SIMULATION_MANIFEST_REVIEW,
+    PROJECT_INSPECT, AS6_MAPPVIEW_SOURCE_CHECK, WIDGET_PACKAGE_REVIEW, BUILD_PREFLIGHT, MOTION_INTERFACE_REVIEW,
+    SIMULATION_MANIFEST_REVIEW,
     SIMULATION_ENVIRONMENT, SIMULATION_PREFLIGHT, BUILD_PLAN, BUILD_EXECUTE, RUC_REVIEW,
     ASSEMBLY_IO_REVIEW, SAVED_BINDING_REVIEW, SAVED_ASSEMBLY_WIDGET_REVIEW, LAYOUT_DEVICE_REVIEW, LAYOUT_SVG_REVIEW,
     LAUNCHPAD_ROUTE_REVIEW, LAUNCHPAD_EXPORT_REVIEW, LAUNCHPAD_STATION_REVIEW, STATION_TRACE_REVIEW, CYCLE_TRACE_REVIEW,

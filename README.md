@@ -35,6 +35,7 @@ Saved-file inspection runs without Automation Studio. Native AS4 builds require 
 $brStudio = '.\.local\venv\Scripts\br-studio.exe'
 & $brStudio operations
 & $brStudio operation-help project_inspect
+& $brStudio operation-help as6_mappview_source_check
 & $brStudio operation-help build_preflight
 & $brStudio operation-help simulation_environment
 & $brStudio operation-help simulation_preflight
@@ -65,6 +66,8 @@ $brStudio = '.\.local\venv\Scripts\br-studio.exe'
 ```
 
 The example reads a synthetic project. The result lists declared package versions, selected configuration and CPU, layout and assembly references, Traffic Manager endpoints, and Assembly6D widget links. It records SHA-256 hashes for the files read. Use the result as saved-file evidence. Native compilation and ARsim behavior need their own checks.
+
+Use `as6_mappview_source_check` for the saved AS6, mapp 6D 3.9 and mapp View 6 simulation workflow. It checks the selected CPU simulation setting, traffic module and IEC names, the Assembly6D product-label collection, and the saved `6DData` device and whitelist. [AS6 source preflight](skills/br-automation-studio/references/as6-acopos6d-arsim.md#check-saved-source)
 
 For an installed AS4 toolchain, `build_preflight` compares the project with the selected Studio, Runtime, CPU and technology-package catalogs. It checks the saved CPU's Runtime against each selected package's declared requirements and lockouts. Set `expectedControllerType` to check the saved controller and its exact installed hardware definition. Add `controllerIoAssembly` to check the assembly's saved 200-word input and output mappings. Set `controllerIoTaskClass` to check their cyclic task qualifier and report the CPU's saved duration and tolerance. Add `controllerPowerlinkConnector` to check the saved direct controller connection, CPU timer source and bus cycle. Add `controllerPowerlinkAssembly` to compare the assembly's interface and node with that connection. Set `physicalAssembly` to check the saved CPU and assembly simulation settings before a physical handoff. Use `mappViewEthernetConnector` to trace the saved browser URL and default start page. [Build preflight workflow](skills/br-automation-studio/references/build-preflight.md)
 

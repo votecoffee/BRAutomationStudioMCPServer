@@ -20,6 +20,6 @@ Identify the saved `.apj`, configuration, CPU and Automation Studio version. Sta
 
 Use `br-studio` on PATH or the checkout's `.local/venv/Scripts/br-studio.exe` if installed there. Use `br-studio operations` and `br-studio operation-help <operation>` to check the selected entry point and schema.
 
-For an AS6 mapp View RUC, run the [read-only package check](references/as6-acopos6d-arsim.md#build-and-check-the-package) before staging with `OfflineCommissioning`. For label and route checks, use the SVG conventions emitted by the selected mapp 6D release.
+For the verified AS6 3.9 workflow, run [as6_mappview_source_check](references/as6-acopos6d-arsim.md#check-saved-source) on the saved simulation configuration before building. For its mapp View RUC, run the [read-only package check](references/as6-acopos6d-arsim.md#build-and-check-the-package) before staging with `OfflineCommissioning`. For label and route checks, use the SVG conventions emitted by the selected mapp 6D release.
 
 Keep customer source, retained archives and session receipts in the project folder or the checkout's ignored `.local/`. Report the selected configuration, source identity and level of evidence for each check. Update the relevant procedure and catalog when a verified failure changes how the next run should be done.

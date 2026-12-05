@@ -8,6 +8,7 @@ Choose the workflow by the evidence you need. Keep the selected Automation Studi
 | --- | --- |
 | Read the saved project, package selections, assembly, traffic graph or widget references | [Saved-project inspection](project-inspection.md) |
 | Connect the official B&R knowledge MCP endpoint | [B&R MCP setup](bnr-mcp-setup.md) · [AS6 interface selection](as6-agentic-bridge.md) |
+| Check the AS6 saved CPU, traffic names, Assembly6D collection and 6DData before compiling | [AS6 saved-source preflight](as6-acopos6d-arsim.md#check-saved-source) |
 | Build and verify an AS6 ACOPOS 6D simulation with a PLC-hosted HMI | [AS6 engineering runbook](as6-acopos6d-arsim.md) · [AS6 diagnostic codes and symptoms](as6-acopos6d-arsim.md#diagnose-build-and-runtime-symptoms) |
 | Select or validate AS4 installer media, Runtime, catalogs and simulator dependencies | [AS4 package media](as4-package-media.md) · [Build preflight](build-preflight.md) · [Complete simulation preflight](simulation-preflight.md) |
 | Compile an AS4 simulation RUC or trace generated IEC links | [AS4 native build](native-build.md) · [Generated motion globals](native-build.md#verify-the-generated-assembly-and-traffic-manager-globals) |

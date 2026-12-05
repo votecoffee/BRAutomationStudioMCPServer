@@ -3,6 +3,7 @@
 Use this workflow for a saved Automation Studio 6 simulation configuration with ACOPOS 6D, a Planar Motor Simulator, and a PLC-hosted mapp View page. For B&R Help access and tool selection, start with the [AS6 Agentic Bridge guide](as6-agentic-bridge.md). For a saved-project check, use [project_inspect](project-inspection.md) with the actual configuration and CPU.
 
 - [Prepare the saved copy](#prepare-the-saved-copy)
+- [Check saved source](#check-saved-source)
 - [Build and check the package](#build-and-check-the-package)
 - [Stage and verify one runtime](#stage-and-verify-one-runtime)
 - [Diagnose build and runtime symptoms](#diagnose-build-and-runtime-symptoms)
@@ -20,6 +21,27 @@ Record the selected configuration, CPU and controller catalog revisions, install
 | Assembly6D widget | Use the installed widget library matching the selected mapp 6D package. Link `mpLink` and `mpLinkTrafficManager` to the selected assembly and manager. The 3.9 widget schema requires `<Properties><productLabel /></Properties>` for an empty product-label collection. Enable `showAdditionalTrafficManagerInfo` for labels. Give `6DData` an existing target path and add it to the mapp View Server file device whitelist. |
 
 Keep the connection, heartbeat and Traffic Manager checks independently observable. A passive `MC_BR_AsmReadInfo_Acp6D` and `MpTrafficMonitor` are enough to verify assembly validity and object counts for the display workflow. [B&R widget library](https://help.br-automation.com/#/en/6/motion/mapp_6d/leitfaden/getting_started_mapp_6d/widget_bibliothek_in_mapp_view_einfugen.html) · [B&R widget links](https://help.br-automation.com/#/en/6/motion/mapp_6d/leitfaden/getting_started_mapp_6d/widget_verwenden_und_traffic_manager_verlinken.html)
+
+## Check saved source
+
+Run `br-studio operation-help as6_mappview_source_check` to verify that the installed CLI has the operation. Use the saved `.apj`, configuration and CPU in a request.
+
+```json
+{
+  "schemaVersion": 1,
+  "workspace": "as6-simulation",
+  "operation": "as6_mappview_source_check",
+  "arguments": {
+    "project": "HmiProbe/HmiProbe.apj",
+    "configuration": "ARsim",
+    "cpu": "X20CP1684"
+  }
+}
+```
+
+Run `br-studio run --request <request>`, or add `--format markdown`. The report reuses saved-project inspection and records the exact read-set SHA-256. For AS6 with mapp 6D 3.9 and mapp View 6, it checks the selected CPU's `Simulation` flag, the verified traffic-module basename limit, the reserved object name `EXIT`, and the Assembly6D `Properties/productLabel` collection in registered logical content. It also checks the selected CPU's registered mapp View server config and, for linked Assembly6D content, the saved `6DData` device and server whitelist. The report flags the known OPC UA C/S 6.0.0 startup pairing and missing explicit provider selection for review.
+
+An `issues` result identifies source errors. A `partial` result identifies warnings or a version outside the verified scope. Review `result.as6SourceCheck`, `diagnostics` and the selected CPU before running the native build. Record native validation, package checks and runtime readback with their own receipts.
 
 ## Build and check the package
 

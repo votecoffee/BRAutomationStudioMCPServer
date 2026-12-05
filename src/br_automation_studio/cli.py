@@ -61,6 +61,7 @@ def markdown(response):
 
     titles = {
         "project_inspect": "Saved Automation Studio project inspection",
+        "as6_mappview_source_check": "AS6 mapp View source preflight",
         "assembly_io_review": "Saved ACOPOS 6D assembly I/O review",
         "saved_binding_review": "Saved mapp View value binding review",
         "saved_assembly_widget_review": "Saved Assembly6D start page review",
@@ -115,6 +116,16 @@ def markdown(response):
     lines.extend(["", "## Assembly6D widgets", ""])
     for item in report["widgets"]:
         lines.append(f"- {text(item['id'])} · assembly {text(item['assembly'])} · manager {text(item['manager'])}")
+    if (source_check := report.get("as6SourceCheck")) and source_check["applied"]:
+        lines.extend(["", "## Saved simulation and HMI configuration", ""])
+        values = ", ".join(str(value) for value in source_check.get("simulationValues", [])) or "unverified"
+        lines.append(f"- CPU Simulation value {text(values)} · {text(source_check.get('hardware'))}")
+        lines.append(f"- mapp View server configuration {text(source_check.get('serverConfig'))}")
+        if device := source_check.get("layoutDevice"):
+            lines.append(f"- 6DData {text(device['state'])} · {text(device.get('target'))}")
+        if "layoutDeviceWhitelisted" in source_check:
+            allowlisted = "registered" if source_check["layoutDeviceWhitelisted"] else "unverified"
+            lines.append(f"- 6DData server whitelist {allowlisted}")
     if preflight := report.get("preflight"):
         lines.extend(["", "## Installation evidence", "",
                       f"- Studio read-set SHA-256 **{preflight['studioSnapshot']['sha256']}**",
