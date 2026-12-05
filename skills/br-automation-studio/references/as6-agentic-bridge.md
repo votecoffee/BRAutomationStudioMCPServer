@@ -2,6 +2,8 @@
 
 B&R lists Automation Studio **6.9.0.172** and documents the B&R MCP integration in **AS Code 6.9**. Use the MCP server for B&R Help and examples. Run native engineering commands on the Windows workstation with the matching Automation Studio installation. [AS6 download](https://www.br-automation.com/en-gb/downloads/software/automation-studio/automation-studio-6/automation-studio-v6/) · [AS Code AI assistance](https://help.br-automation.com/#/en/6/ascode/introduction/ai_assistance/ai_assistance.html)
 
+For a new AS6 ACOPOS 6D simulation, start with the [AS6 simulation and mapp View runbook](as6-acopos6d-arsim.md). The [diagnostic index](as6-acopos6d-arsim.md#diagnose-build-and-runtime-symptoms) links symptoms to the saved configuration and evidence to check.
+
 ## Choose the interface for the job
 
 | Interface | Use it for | Evidence to retain |

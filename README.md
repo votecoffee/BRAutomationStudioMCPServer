@@ -170,7 +170,7 @@ Use the one-shuttle rehearsal runbook to verify the retained session receipt, sc
 
 The repository includes a skill for selecting saved inputs and interpreting the inspection result. [B&R Automation Studio skill](skills/br-automation-studio/SKILL.md) · [Saved-project workflow](skills/br-automation-studio/references/project-inspection.md)
 
-For AS6, use the Agentic Bridge guide to connect B&R documentation search and qualify the native build and simulator tools on a saved project copy. [Automation Studio 6.9 Agentic Bridge](skills/br-automation-studio/references/as6-agentic-bridge.md)
+Use the workflow catalog to find the procedure by task, Automation Studio version, or diagnostic symptom. For AS6 ACOPOS 6D and PLC-hosted mapp View, follow the runbook from saved configuration through the RUC check and runtime evidence. [Workflow catalog](skills/br-automation-studio/references/workflow-index.md) · [AS6 simulation and HMI runbook](skills/br-automation-studio/references/as6-acopos6d-arsim.md)
 
 ## Architecture
 
