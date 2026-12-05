@@ -90,4 +90,6 @@ Start with the proven loopback heartbeat project. Copy the matching mapp 6D widg
 
 The 3.9 Traffic Manager SVG identifies a one-way route line with `g.link.shuttle-path-arrow[id="path_<source>_to_<destination>"]`. It associates label text with the station or waypoint by `component-id`. Check the full object identity and the displayed text separately. The fixture SVG rendered the object names as `Entr`, `Insp`, and `Exit` while retaining the full names in the associated IDs.
 
+On AS6 **6.9.0.172** with Runtime **6.9.3**, mapp 6D **3.9.0.47**, and mapp View **6.9.0**, the browser showed both directed lines and all three object labels on the first load and after reopening. Both SVG requests returned HTTP 200. The same run reported an active Traffic Manager with status 0, two stations and one waypoint, and motion connection event **1081672481**. Cold starts varied across attempts. Verify that ARsim has completed startup and that the expected HTTP and OPC UA listeners are owned by the test instance before evaluating the page.
+
 Use the native AS6 commands as a candidate backend for the standalone toolset. Confirm their diagnostics and retained artifacts on a known-good AS6 fixture before changing the current AS4 build or RUC paths. Keep the domain checks in the shared operation layer so the CLI and any future adapter can reuse them.
