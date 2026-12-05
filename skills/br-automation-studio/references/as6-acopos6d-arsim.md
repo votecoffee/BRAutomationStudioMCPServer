@@ -7,6 +7,7 @@ Use this workflow for a saved Automation Studio 6 simulation configuration with 
 - [Build and check the package](#build-and-check-the-package)
 - [Stage and verify one runtime](#stage-and-verify-one-runtime)
 - [Verify independent virtual shuttle routes](#verify-independent-virtual-shuttle-routes)
+- [Display live puck positions in Paper](#display-live-puck-positions-in-paper)
 - [Diagnose build and runtime symptoms](#diagnose-build-and-runtime-symptoms)
 - [Retain the evidence](#retain-the-evidence)
 
@@ -76,6 +77,12 @@ Compare the live `MC_BR_ShReadInfo_Acp6D` position trace with the station graph.
 
 An explicit PLC rehearsal mode can exercise the same dispatcher with positions calculated in the task. Identify the position source in the PLC-hosted page, runtime receipt and replay. Bind station, target, position and completed moves one way to read-only OPC UA status values. Keep start and recovery commands outside the browser status map. On the reopened page, check each visible row and confirm that all five move counts continue advancing. The three-route fixture verified two pucks on each of two three-station paths and one puck on a four-station path, with position samples from the native Core Motion case and a separate PLC rehearsal.
 
+## Display live puck positions in Paper
+
+Use the saved station table to draw the paths and station labels. Assign a stable SVG ID to each puck. Project the addressed position readback into the drawing's coordinate system using the same scale and reversed screen Y axis. Publish one completed transform array from the PLC task and bind it one way to Paper `transform`. Use marker visibility to separate the parking sequence from routed movement. The Assembly6D graph and the addressed PLC reads remain independent verification points. [B&R Paper concept](https://help.br-automation.com/#/en/6/visualization/mappview/widgets/drawing/paper/konzept.html)
+
+For mapp View 6.9.0, keep inline `svgContent` on one line. XML character references for line feeds can become literal line breaks in the generated JavaScript string even when the native build reports zero errors. Run `as6_mappview_source_check` on the registered content, then parse the compiled widget options before staging. Check visible marker identities and changing positions after reopening, along with the source's station, target and move counters. Paper uses a separate target entitlement. [B&R Paper licensing](https://www.br-automation.com/en-in/products/accessories/technology-guard/1tgmppaper20-01/)
+
 ## Diagnose build and runtime symptoms
 
 | Symptom or search term | First check | Evidence to confirm |
@@ -84,6 +91,7 @@ An explicit PLC rehearsal mode can exercise the same dispatcher with positions c
 | `1126` or `Expecting 'END_VAR' before 'EXIT'` | Review the station and waypoint names that generated `TrafficElements.var`. Rename the reserved IEC name and update its mapping references. | Expected declarations and typed endpoints resolve before the native build passes. |
 | `XSD validation failed`, `Properties` or `productLabel` | Use the schema shipped with the selected widget library. Add its required empty collection when the 3.9 widget has no product labels. | Native content validation passes and the desired widget is in the compiled page. |
 | `XSD validation failed`, `duplicate key sequence` or `uniqueZindex` | Assign each widget in the affected mapp View content a unique `zIndex`. Preserve the intended front-to-back order. | The native mapp View content-validation step passes. |
+| `as6_paper_inline_svg_line_break` or empty Paper and Assembly6D layers on a mapp View 6.9.0 page | Inspect the decoded inline `svgContent` and the packaged page script. Use compact inline SVG or a registered `svgFilePath`. | The compiled options parse and the browser renders the expected layers. |
 | `5077` or `role ... is not defined` | Reconcile the role, `UaDvConfig.uadcfg` default view and intended identity. | The map compiles and direct OPC UA reads report the expected session access. |
 | Service mode, `UaCoalPrv`, `5158`, `9650` or `uaPrvModelChangeCommit` | Compare the project selector and the packaged OPC UA provider with the intended Runtime. The failing reference build selected OPC UA C/S 6.0.0. | The matching provider is packaged and the new run reaches cyclic readback. |
 | `AR000` with `libIATRRunner.so` or no mapp View HTTP listener | Run the package check first. If the payload is correct, check whether the same instance has finished the configuration restart and opened ANSL, OPC UA and HTTP. | The archive has the Windows addon, and the owned HTTP listener returns the expected page. |

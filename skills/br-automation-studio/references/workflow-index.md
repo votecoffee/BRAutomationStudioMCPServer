@@ -36,6 +36,7 @@ Choose the workflow by the evidence you need. Keep the selected Automation Studi
 | Verify held values after reopening, panel geometry and labels in the AS4 fixture | [Status reconnect](arsim-status-smoke.md) · [Panel layout rehearsal](arsim-panel-layout.md) |
 | Verify AS6 3.9 SVG lines and label associations | [AS6 runtime and HMI checks](as6-acopos6d-arsim.md#stage-and-verify-one-runtime) |
 | Verify live per-puck station, target, position and move counts after reopening mapp View | [AS6 route and status verification](as6-acopos6d-arsim.md#verify-independent-virtual-shuttle-routes) |
+| Draw live markers from PLC position readback and diagnose empty Paper SVG on 6.9.0 | [Live puck map in Paper](as6-acopos6d-arsim.md#display-live-puck-positions-in-paper) |
 | Diagnose duplicate mapp View `zIndex` or missing widget collections | [AS6 content schema checks](as6-acopos6d-arsim.md#diagnose-build-and-runtime-symptoms) |
 
 ## Inspection station and cycle evidence

@@ -67,7 +67,7 @@ $brStudio = '.\.local\venv\Scripts\br-studio.exe'
 
 The example reads a synthetic project. The result lists declared package versions, selected configuration and CPU, layout and assembly references, Traffic Manager endpoints, and Assembly6D widget links. It records SHA-256 hashes for the files read. Use the result as saved-file evidence. Native compilation and ARsim behavior need their own checks.
 
-Use `as6_mappview_source_check` for the saved AS6, mapp 6D 3.9 and mapp View 6 simulation workflow. It checks the selected CPU simulation setting, traffic module and IEC names, the Assembly6D product-label collection, and the saved `6DData` device and whitelist. [AS6 source preflight](skills/br-automation-studio/references/as6-acopos6d-arsim.md#check-saved-source)
+Use `as6_mappview_source_check` for the saved AS6, mapp 6D 3.9 and mapp View 6 simulation workflow. It checks the selected CPU simulation setting, traffic module and IEC names, the Assembly6D product-label collection, and the saved `6DData` device and whitelist. For mapp View 6.9.0 it also flags line breaks in inline Paper SVG that can invalidate the compiled page. [AS6 source preflight](skills/br-automation-studio/references/as6-acopos6d-arsim.md#check-saved-source)
 
 For independent ACOPOS 6D routes, verify the saved station graph and the browser display, then check each addressed shuttle's station sequence and position trace. [AS6 route verification](skills/br-automation-studio/references/as6-acopos6d-arsim.md#verify-independent-virtual-shuttle-routes)
 

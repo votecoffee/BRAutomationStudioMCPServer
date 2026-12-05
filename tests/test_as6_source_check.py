@@ -119,6 +119,19 @@ class AS6SourceCheckTests(unittest.TestCase):
         self.assertEqual(response["status"], "complete")
         self.assertNotIn("layoutDevice", response["result"]["as6SourceCheck"])
 
+    def test_paper_inline_svg_line_break_is_found_without_assembly_widget(self):
+        self.replace(WIDGET, b'widgets.mapp6D.Assembly6D', b'widgets.brease.NumericOutput')
+        self.replace(WIDGET, b"</Widgets>",
+                     b'<Widget xsi:type="widgets.brease.Paper" id="PuckMap" '
+                     b'svgContent="&lt;g&gt;&#10;&lt;/g&gt;" /></Widgets>')
+        response = self.run_check()
+        self.assertEqual(response["status"], "issues")
+        self.assertEqual([(entry["code"], entry["path"]) for entry in response["result"]["diagnostics"]],
+                         [("as6_paper_inline_svg_line_break", WIDGET.as_posix())])
+
+        self.replace(WIDGET, b"&#10;", b"")
+        self.assertEqual(self.run_check()["status"], "complete")
+
     def test_older_widget_schema_is_outside_verified_scope(self):
         self.replace("Loop.apj", b'mapp6D Version="3.9.0"', b'mapp6D Version="3.8.0"')
         self.replace(WIDGET, PRODUCT_LABEL, b"")

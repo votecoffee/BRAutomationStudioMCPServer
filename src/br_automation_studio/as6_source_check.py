@@ -12,6 +12,7 @@ from .project import SavedFiles, children, package_files, tag
 
 TRAFFIC_TYPES = {"trafficmanager", "trafficobjectlist", "trafficmappinglist"}
 CONTENT_NS = "{http://www.br-automation.com/iat2015/contentDefinition/v2}"
+PAPER_WIDGET = "widgets.brease.Paper"
 DEVICE_PROPERTY = re.compile(r"FileDeviceName\[[1-9][0-9]*\]")
 
 
@@ -92,11 +93,23 @@ def check_traffic(source, modules):
                                  f"Traffic object {name!r} uses the reserved IEC keyword EXIT (builder 1126).")
 
 
-def check_widget_schema(source, widgets):
-    for path in sorted({Path(row["path"]) for row in widgets}):
+def check_widget_schema(source, paths, *, check_paper):
+    for path in sorted(set(paths)):
         content, _ = source.xml(path, "Content")
+        if content is None:
+            continue
         for widget in content.iter():
-            if tag(widget) != "Widget" or widget.get(XSI_TYPE) != ASSEMBLY_WIDGET:
+            if tag(widget) != "Widget":
+                continue
+            widget_type = widget.get(XSI_TYPE)
+            if widget_type == PAPER_WIDGET and check_paper:
+                svg_content = widget.get("svgContent", "")
+                if "\n" in svg_content or "\r" in svg_content:
+                    source.issue("error", "as6_paper_inline_svg_line_break", path,
+                                 f"Paper widget {widget.get('id')!r} has a line break in inline svgContent. "
+                                 "mapp View 6.9.0 can write it into an invalid JavaScript string literal. "
+                                 "Save the inline SVG on one line or use svgFilePath.")
+            if widget_type != ASSEMBLY_WIDGET:
                 continue
             properties = widget.findall(f"{CONTENT_NS}Properties")
             if (widget.tag != f"{CONTENT_NS}Widget" or len(properties) != 1
@@ -140,6 +153,7 @@ def check_as6_mappview_source(path, configuration=None, cpu=None):
     check_hardware(source, report, checks, needs_layout)
     check_server(source, cpu_path, checks, needs_layout)
     check_traffic(source, report["motionModules"])
-    check_widget_schema(source, report["widgets"])
+    contents = package_files(source, Path("Logical/Package.pkg"), "Package", {"content"})
+    check_widget_schema(source, contents, check_paper=view[:3] == (6, 9, 0))
     report["snapshot"] = source.snapshot()
     return report
