@@ -8,6 +8,7 @@ Use this workflow for a saved Automation Studio 6 simulation configuration with 
 - [Stage and verify one runtime](#stage-and-verify-one-runtime)
 - [Verify independent virtual shuttle routes](#verify-independent-virtual-shuttle-routes)
 - [Display live puck positions in Paper](#display-live-puck-positions-in-paper)
+- [Leave the verified page running](#leave-the-verified-page-running)
 - [Diagnose build and runtime symptoms](#diagnose-build-and-runtime-symptoms)
 - [Retain the evidence](#retain-the-evidence)
 
@@ -82,6 +83,12 @@ An explicit PLC rehearsal mode can exercise the same dispatcher with positions c
 Use the saved station table to draw the paths and station labels. Assign a stable SVG ID to each puck. Project the addressed position readback into the drawing's coordinate system using the same scale and reversed screen Y axis. Publish one completed transform array from the PLC task and bind it one way to Paper `transform`. Use marker visibility to separate the parking sequence from routed movement. The Assembly6D graph and the addressed PLC reads remain independent verification points. [B&R Paper concept](https://help.br-automation.com/#/en/6/visualization/mappview/widgets/drawing/paper/konzept.html)
 
 For mapp View 6.9.0, keep inline `svgContent` on one line. XML character references for line feeds can become literal line breaks in the generated JavaScript string even when the native build reports zero errors. Run `as6_mappview_source_check` on the registered content, then parse the compiled widget options before staging. Check visible marker identities and changing positions after reopening, along with the source's station, target and move counters. Paper uses a separate target entitlement. [B&R Paper licensing](https://www.br-automation.com/en-in/products/accessories/technology-guard/1tgmppaper20-01/)
+
+## Leave the verified page running
+
+The five-puck example verifier supports `--serve` for an interactive viewing session. Start it with the retained checked RUC, a new staging directory, and a new evidence directory. Select the intended motion or rehearsal mode explicitly. Wait for `serving` in the runtime receipt, then open the loopback URL on the Windows workstation. The supervisor verifies that the listeners belong to the ARsim instance it launched.
+
+Create `stop.request` inside that session's evidence directory to close it. Confirm `stopped` and the empty Windows job in the receipt. Keep the evidence directory and leave the runtime directory in place while the page is in use.
 
 ## Diagnose build and runtime symptoms
 
