@@ -6,6 +6,7 @@ Use this workflow for a saved Automation Studio 6 simulation configuration with 
 - [Check saved source](#check-saved-source)
 - [Build and check the package](#build-and-check-the-package)
 - [Stage and verify one runtime](#stage-and-verify-one-runtime)
+- [Verify independent virtual shuttle routes](#verify-independent-virtual-shuttle-routes)
 - [Diagnose build and runtime symptoms](#diagnose-build-and-runtime-symptoms)
 - [Retain the evidence](#retain-the-evidence)
 
@@ -63,6 +64,16 @@ The package check reads the archive and returns JSON with its SHA-256, ARsim met
 
 For mapp 6D 3.9, identify directed lines by `path_<source>_to_<destination>` and labels by their `component-id` within the selected Traffic Manager overlay. Check the full object identity alongside the label text. In the verified fixture the IDs retained `EntrySta`, `InspectWp` and `ExitSta` while the browser displayed `Entr`, `Insp` and `Exit`. [B&R blank-widget troubleshooting](https://help.br-automation.com/#/en/6/motion/mapp_6d/leitfaden/getting_started_mapp_6d/faq.html)
 
+## Verify independent virtual shuttle routes
+
+Use one station table for the saved Traffic Manager objects and mappings and for the PLC's Core Motion dispatch. Give each station exactly one successor in its own route. For a closed route with two virtual shuttles, reserve the destination and allow one in-flight move per route. Keep the origin occupied until the move completes, then advance the puck's station and release the origin. Retain the first error or aborted command for diagnosis.
+
+Virtual shuttles created with `MC_BR_VirtualShCreate_Acp6D` start at the origin. Assign each reference a starting station before admitting cyclic moves. They are software points and have collision detection disabled. Run dispatch only after explicitly enabling the isolated simulation and verify actual positions with `MC_BR_ShReadInfo_Acp6D`. [B&R virtual shuttle behavior](https://help.br-automation.com/#/en/6/motion/mapp_6d/bibliotheken/mcacp6d/function_block/mc_br_virtualshcreate_acp6d/fb_virutalshcreate_functiondescription.html) · [B&R absolute in-plane moves](https://help.br-automation.com/#/en/6/motion/mapp_6d/bibliotheken/mcacp6d/function_block/mc_br_moveinplane_acp6d/fb_moveinplane.html)
+
+Compare the live position trace with the station graph. Verify each stable shuttle ID visits all its own stations in order, the reserved station is vacant, and independent routes move concurrently. Check visible station labels and directed links separately. When Core Motion issues the commands, a rendered Traffic Manager graph and an active monitor establish configuration and display, while addressed position samples establish movement.
+
+An explicit PLC rehearsal mode can exercise the same dispatcher with positions calculated in the task. Capture those positions over OPC UA and identify their source in the receipt and any replay. The three-route fixture used this mode to verify two pucks on each of two three-station paths and one puck on a four-station path. Its native move attempt remained blocked. Record that outcome separately from the successful PLC route rehearsal.
+
 ## Diagnose build and runtime symptoms
 
 | Symptom or search term | First check | Evidence to confirm |
@@ -70,9 +81,11 @@ For mapp 6D 3.9, identify directed lines by `path_<source>_to_<destination>` and
 | `9306` or `maximum possible length of "10"` | Shorten the generated module basename and update its package registration. | Native compiler no longer reports the module-name error and the right module is in the RUC. |
 | `1126` or `Expecting 'END_VAR' before 'EXIT'` | Review the station and waypoint names that generated `TrafficElements.var`. Rename the reserved IEC name and update its mapping references. | Expected declarations and typed endpoints resolve before the native build passes. |
 | `XSD validation failed`, `Properties` or `productLabel` | Use the schema shipped with the selected widget library. Add its required empty collection when the 3.9 widget has no product labels. | Native content validation passes and the desired widget is in the compiled page. |
+| `XSD validation failed`, `duplicate key sequence` or `uniqueZindex` | Assign each widget in the affected mapp View content a unique `zIndex`. Preserve the intended front-to-back order. | The native mapp View content-validation step passes. |
 | `5077` or `role ... is not defined` | Reconcile the role, `UaDvConfig.uadcfg` default view and intended identity. | The map compiles and direct OPC UA reads report the expected session access. |
 | Service mode, `UaCoalPrv`, `5158`, `9650` or `uaPrvModelChangeCommit` | Compare the project selector and the packaged OPC UA provider with the intended Runtime. The failing reference build selected OPC UA C/S 6.0.0. | The matching provider is packaged and the new run reaches cyclic readback. |
 | `AR000` with `libIATRRunner.so` or no mapp View HTTP listener | Run the package check first. If the payload is correct, check whether the same instance has finished the configuration restart and opened ANSL, OPC UA and HTTP. | The archive has the Windows addon, and the owned HTTP listener returns the expected page. |
+| `1081672481` followed by `-1065795583`, or `CommunicationReady` with `mcACP6D_ERRORSTOP` | Check the assembly state after startup settles, export `$motion`, and read `MC_BR_AsmGetErrCode_Acp6D` for the controller's component errors. The connection event and an active Traffic Manager do not establish motion readiness. | Record the assembly state, component errors and addressed move feedback from the same run. |
 | HMI serves, widget loads, labels or lines appear missing | Check the `6DData` declaration and whitelist, both SVG responses, and the label and line format emitted by the installed mapp 6D version. | Visible labels and directed lines match the selected manager in both browser documents. |
 
 ## Retain the evidence

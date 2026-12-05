@@ -23,6 +23,7 @@ Choose the workflow by the evidence you need. Keep the selected Automation Studi
 | Follow station legs, waits, recovery and motion values | [Station and recipe review](launchpad-station-review.md) · [Recovery](launchpad-recovery-review.md) · [Motion parameters](launchpad-motion-review.md) |
 | Compare distances, segment grid and coordinate frame | [Geometry](launchpad-geometry-review.md) · [Segment layout](launchpad-layout-review.md) · [Coordinate frame](launchpad-frame-review.md) |
 | Compare exclusivity groups and typed member, entry and exit references | [Traffic rules](traffic-rule-review.md) |
+| Verify concurrent independent station loops with virtual shuttles | [AS6 virtual shuttle route procedure](as6-acopos6d-arsim.md#verify-independent-virtual-shuttle-routes) |
 
 ## PLC-hosted HMI, widget and OPC UA
 
@@ -34,6 +35,7 @@ Choose the workflow by the evidence you need. Keep the selected Automation Studi
 | Tie compiled bindings, live browser and OPC UA reads together in AS4 ARsim | [Combined HMI smoke](arsim-hmi-smoke.md) |
 | Verify held values after reopening, panel geometry and labels in the AS4 fixture | [Status reconnect](arsim-status-smoke.md) · [Panel layout rehearsal](arsim-panel-layout.md) |
 | Verify AS6 3.9 SVG lines and label associations | [AS6 runtime and HMI checks](as6-acopos6d-arsim.md#stage-and-verify-one-runtime) |
+| Diagnose duplicate mapp View `zIndex` or missing widget collections | [AS6 content schema checks](as6-acopos6d-arsim.md#diagnose-build-and-runtime-symptoms) |
 
 ## Inspection station and cycle evidence
 
