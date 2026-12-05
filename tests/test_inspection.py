@@ -67,6 +67,12 @@ class ProjectInspectionTests(unittest.TestCase):
         result = self.inspect()
         self.assertTrue(any(d["code"] == "invalid_mapping_endpoint" for d in result["diagnostics"]))
 
+    def test_qualified_widget_assembly_resolves_and_preserves_the_saved_link(self):
+        self.replace(WIDGET, b'mpLink="FixtureAssembly"', b'mpLink="mapp6D::FixtureAssembly"')
+        result = self.inspect()
+        self.assertEqual(result["diagnostics"], [])
+        self.assertEqual(result["widgets"][0]["assembly"], "mapp6D::FixtureAssembly")
+
     def test_widget_pair_must_have_the_same_resolved_assembly(self):
         self.replace(MOTION / "FixtureAssembly.assembly6d", b"</Configuration>",
                      b'<Element ID="Alternate" Type="assembly6d"><Group ID="Layout">'

@@ -357,15 +357,16 @@ class MotionLinks:
                     continue
                 identity = widget.get("id")
                 assembly = widget.get("mpLink")
+                assembly_id = (assembly or "").removeprefix("mapp6D::")
                 manager = widget.get("mpLinkTrafficManager")
                 if assembly:
-                    self.resolve(path, "assembly6d", assembly, "warning")
+                    self.resolve(path, "assembly6d", assembly_id, "warning")
                 else:
                     self.source.issue("warning", "unbound_widget", path, f"Widget {identity!r} has no assembly link")
                 if manager:
                     manager_id = manager.removeprefix("mapp6D::")
                     matched = self.resolve(path, "trafficmanager", manager_id, "warning")
-                    if matched and assembly and bases[manager_id] and bases[manager_id] != assembly:
+                    if matched and assembly and bases[manager_id] and bases[manager_id] != assembly_id:
                         self.source.issue("error", "widget_link_mismatch", path,
                                           f"Widget {identity!r} and manager {manager_id!r} refer to different assemblies")
                 yield {"id": identity, "path": path.as_posix(), "contentId": node.get("id"),
